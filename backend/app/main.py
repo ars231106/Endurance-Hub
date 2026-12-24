@@ -119,9 +119,14 @@ app.add_middleware(RequestSizeLimitMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestContextMiddleware)
 
-app.include_router(auth_router)
-app.include_router(activities_router)
-app.include_router(analytics_router)
+# Every router is mounted twice: once under /v1 (the versioned surface
+# new clients should use) and once at the root (what the existing
+# frontend and any deployed client already call). Adding a version prefix
+# is only safe if the unversioned paths keep working, so this is the
+# migration, not a breaking change. A future /v2 can diverge freely.
+for _router in (auth_router, activities_router, analytics_router):
+    app.include_router(_router, prefix="/v1")
+    app.include_router(_router, include_in_schema=False)
 
 
 @app.exception_handler(Exception)
