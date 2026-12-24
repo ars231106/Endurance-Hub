@@ -5,11 +5,12 @@ from app.env_loader import load_env
 load_env()
 
 import logging  # noqa: E402
+import secrets  # noqa: E402
 import traceback  # noqa: E402
 from contextlib import asynccontextmanager  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-from fastapi import FastAPI, Request  # noqa: E402
+from fastapi import FastAPI, Header, HTTPException, Request  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
@@ -212,9 +213,18 @@ def ready():
 
 
 @app.get("/metrics", include_in_schema=False)
-def metrics_endpoint():
+def metrics_endpoint(authorization: str = Header(default="")):
     """Per-process counters. Resets on restart, which is fine for a scrape
-    target - the collector computes rates from the deltas."""
+    target - the collector computes rates from the deltas.
+
+    Protected when METRICS_TOKEN is set: request counts, error totals and
+    latency are operational intelligence, and an open endpoint hands an
+    attacker a free view of whether their traffic is having an effect.
+    """
+    if settings.metrics_token:
+        expected = f"Bearer {settings.metrics_token}"
+        if not secrets.compare_digest(authorization, expected):
+            raise HTTPException(status_code=404, detail="Not found")
     return metrics.snapshot()
 
 

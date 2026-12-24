@@ -100,6 +100,10 @@ class Settings:
 
     # --- observability ---------------------------------------------------
     sentry_dsn: Optional[str] = field(default_factory=lambda: _env("SENTRY_DSN") or None)
+    # Guards /metrics. Unset leaves the endpoint open, which is fine in
+    # development; production must set it in the Render dashboard. Not
+    # enforced at boot - exposed counters are not worth an outage.
+    metrics_token: Optional[str] = field(default_factory=lambda: _env("METRICS_TOKEN") or None)
     log_level: str = field(default_factory=lambda: _env("LOG_LEVEL", "INFO").upper())
     # JSON logs are machine-readable for log aggregators; plain text is
     # easier to read while developing.
