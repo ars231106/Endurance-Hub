@@ -243,6 +243,14 @@ if FRONTEND_DIR.exists():
     def serve_frontend():
         return FileResponse(FRONTEND_DIR / "index.html")
 
+    @app.get("/.well-known/security.txt", include_in_schema=False)
+    def security_txt():
+        """RFC 9116. A project with no stated contact gets its bugs
+        disclosed publicly instead of privately."""
+        return FileResponse(
+            FRONTEND_DIR / ".well-known" / "security.txt", media_type="text/plain"
+        )
+
     @app.get("/learn", include_in_schema=False)
     def serve_study_guide():
         """A mobile-friendly walkthrough of how this codebase works."""

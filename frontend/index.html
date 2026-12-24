@@ -4,7 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EnduranceHub — Training analytics that actually explain your training</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<!-- Subresource Integrity: the browser hashes the downloaded file and
+     refuses to run it unless it matches. Without this, anyone who can
+     compromise the CDN - or MITM the response - executes arbitrary
+     JavaScript on this origin, with full access to the session token.
+     crossorigin is required for the browser to check the hash at all.
+     Hash is of chart.js 4.4.3 exactly; bumping the version means
+     recomputing it. -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"
+        integrity="sha384-JUh163oCRItcbPme8pYnROHQMC6fNKTBWtRG3I3I0erJkzNgL7uxKlNwcrcFKeqF"
+        crossorigin="anonymous"
+        referrerpolicy="no-referrer"></script>
 <style>
   /* ---------- theming ----------
      Dark is the base. The light palette is applied either when the OS asks
@@ -1675,7 +1685,6 @@ async function api(method, path, body, _retried) {
         : detail
     );
     err.status = resp.status;
-    // Returned by the server on a 500 so a user can quote it in a report.
     err.requestId = data.request_id;
     // RFC 9457 problem type, so callers can branch on the code rather
     // than string-matching the message.

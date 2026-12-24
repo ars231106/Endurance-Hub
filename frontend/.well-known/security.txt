@@ -1,0 +1,11 @@
+# https://www.rfc-editor.org/rfc/rfc9116
+# How to report a vulnerability in EnduranceHub. A project with no stated
+# contact gets its bugs disclosed publicly instead of privately.
+
+Contact: mailto:aryansurani32@gmail.com
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en
+Canonical: https://endurancehub-dyq3.onrender.com/.well-known/security.txt
+
+# This is a personal project with no bug bounty. Reports are still
+# welcome and will be acknowledged.
