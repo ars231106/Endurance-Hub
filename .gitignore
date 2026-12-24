@@ -1,7 +1,12 @@
+# Personal notes - the repo is public, career strategy is not for it.
+NOTES.local.md
+
 # Secrets - never commit
 backend/.env
 
 # Test artefacts
+# Local run-tests.bat output; regenerated on every run.
+test-output.txt
 backend/test_*.db
 .pytest_cache/
 .ruff_cache/
