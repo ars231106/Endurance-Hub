@@ -305,6 +305,56 @@ def update_profile(
     return current_user
 
 
+@router.get("/me/export")
+def export_my_data(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Everything this service holds about the caller, as JSON.
+
+    Data portability is a legal requirement in several jurisdictions and
+    a reasonable thing to offer regardless. It also makes the deletion
+    feature honest: a user can take their training history with them
+    before erasing the account, rather than choosing between the two.
+    """
+    from app.models.activity import Activity
+
+    activities = (
+        db.query(Activity)
+        .filter(Activity.user_id == current_user.id)
+        .order_by(Activity.date, Activity.id)
+        .all()
+    )
+    return {
+        "exported_at": utcnow().isoformat(),
+        "account": {
+            "name": current_user.name,
+            "email": current_user.email,
+            "verified": current_user.is_verified,
+            "birth_year": current_user.birth_year,
+            "resting_hr": current_user.resting_hr,
+            "max_hr": current_user.max_hr,
+            "deletion_requested_at": (
+                current_user.delete_requested_at.isoformat()
+                if current_user.delete_requested_at else None
+            ),
+        },
+        "activities": [
+            {
+                "date": a.date.isoformat(),
+                "activity_type": a.activity_type,
+                "distance_km": a.distance_km,
+                "duration_min": a.duration_min,
+                "rpe": a.rpe,
+                "avg_hr": a.avg_hr,
+                "notes": a.notes,
+            }
+            for a in activities
+        ],
+        "activity_count": len(activities),
+    }
+
+
 @router.post("/me/delete", response_model=UserOut)
 def request_account_deletion(
     payload: AccountDelete,
