@@ -1,0 +1,67 @@
+name: Database backup
+
+# Neon's free tier has no point-in-time recovery, so this is the backup.
+# It is not equivalent to PITR - the worst case is losing up to a day -
+# but "a daily dump you can restore" beats "no backups" by a wide margin,
+# and it costs nothing.
+#
+# Requires the repository secret DATABASE_URL (the Neon connection
+# string). Artifacts are private to the repository.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"    # 03:17 UTC daily; off the hour to avoid the stampede
+  workflow_dispatch:         # and on demand, before anything risky
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    name: pg_dump to artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install a matching client
+        # The client must be at least the server's major version or
+        # pg_dump refuses to run. Neon currently serves Postgres 16/17.
+        run: |
+          sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Dump
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL secret is not set; cannot back up."
+            exit 1
+          fi
+          stamp=$(date -u +%Y%m%d-%H%M)
+          # Custom format (-Fc): compressed, and restorable selectively
+          # with pg_restore rather than all-or-nothing.
+          pg_dump --format=custom --no-owner --no-privileges \
+                  --file="endurancehub-${stamp}.dump" "$DATABASE_URL"
+          ls -lh *.dump
+          # A zero-byte dump is worse than none, because it looks like
+          # success. Fail loudly instead.
+          test -s "endurancehub-${stamp}.dump"
+
+      - name: Verify the dump is readable
+        # A backup nobody has opened is a hope, not a backup. This does not
+        # prove a full restore works, but it proves the file is not
+        # corrupt and pg_restore can parse its table of contents.
+        run: |
+          for f in *.dump; do
+            echo "--- $f ---"
+            pg_restore --list "$f" | head -20
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup
+          path: "*.dump"
+          retention-days: 30
+          if-no-files-found: error
