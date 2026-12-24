@@ -1666,10 +1666,20 @@ async function api(method, path, body, _retried) {
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
     const detail = typeof data.detail === "string" ? data.detail : "Request failed (" + resp.status + ")";
-    const err = new Error(detail);
+    // A server-side failure is not the user's fault and not something
+    // they can act on, so give them the one thing that makes it
+    // reportable: the id that ties their click to a line in the logs.
+    const err = new Error(
+      resp.status >= 500 && data.request_id
+        ? `${detail} (ref ${data.request_id})`
+        : detail
+    );
     err.status = resp.status;
     // Returned by the server on a 500 so a user can quote it in a report.
     err.requestId = data.request_id;
+    // RFC 9457 problem type, so callers can branch on the code rather
+    // than string-matching the message.
+    err.type = data.type;
     throw err;
   }
   return data;

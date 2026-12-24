@@ -14,12 +14,14 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from sqlalchemy import text  # noqa: E402
+from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
 
 from app.api.activities import router as activities_router  # noqa: E402
 from app.api.analytics import router as analytics_router  # noqa: E402
 from app.api.auth import router as auth_router  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.databases.database import SessionLocal, engine  # noqa: E402
+from app.errors import problem, problem_http_exception_handler  # noqa: E402
 from app.middleware import RequestSizeLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
 from app.models.activity import Activity  # noqa: F401,E402 - registers the table
 from app.models.base import Base  # noqa: E402
@@ -129,6 +131,11 @@ for _router in (auth_router, activities_router, analytics_router):
     app.include_router(_router, include_in_schema=False)
 
 
+# Errors are rendered as RFC 9457 Problem Details, keeping the existing
+# "detail" key so no current client breaks.
+app.add_exception_handler(StarletteHTTPException, problem_http_exception_handler)
+
+
 @app.exception_handler(Exception)
 def unhandled_exception_handler(request: Request, exc: Exception):
     """Turns a crash into a proper JSON 500.
@@ -155,10 +162,7 @@ def unhandled_exception_handler(request: Request, exc: Exception):
     )
     return JSONResponse(
         status_code=500,
-        content={
-            "detail": "Something went wrong on the server.",
-            "request_id": request_id,
-        },
+        content=problem(500, "Something went wrong on the server.", request=request),
         headers={"X-Request-ID": request_id},
     )
 
