@@ -16,6 +16,19 @@ PASSWORD_RULES = [
 PASSWORD_MIN_LENGTH = 8
 
 
+def normalize_email(value: str) -> str:
+    """Lower-cases and trims an address.
+
+    Email local-parts are technically case-sensitive per RFC 5321, but no
+    real provider treats them that way. Storing them as typed means
+    "Aryan@x.com" and "aryan@x.com" become two accounts, and whoever
+    registers second can never sign in to the first. Normalising at the
+    schema boundary means every endpoint - register, login, OTP, reset -
+    gets the same behaviour without each remembering to.
+    """
+    return value.strip().lower()
+
+
 def check_password_strength(value: str) -> str:
     """Shared by every endpoint that accepts a NEW password.
 
@@ -39,10 +52,20 @@ class UserCreate(BaseModel):
     def password_is_strong(cls, value: str) -> str:
         return check_password_strength(value)
 
+    @field_validator("email")
+    @classmethod
+    def lowercase_email(cls, value: str) -> str:
+        return normalize_email(value)
+
 
 class UserLogin(BaseModel):
     email: str
     password: str
+
+    @field_validator("email")
+    @classmethod
+    def lowercase_email(cls, value: str) -> str:
+        return normalize_email(value)
 
 
 class ProfileUpdate(BaseModel):
@@ -94,6 +117,11 @@ class LogoutRequest(BaseModel):
 class PasswordResetRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
 
+    @field_validator("email")
+    @classmethod
+    def lowercase_email(cls, value: str) -> str:
+        return normalize_email(value)
+
 
 class PasswordResetConfirm(BaseModel):
     token: str = Field(min_length=16, max_length=512)
@@ -119,12 +147,23 @@ class PasswordChange(BaseModel):
 
 class OTPVerify(BaseModel):
     email: str
+
+    @field_validator("email")
+    @classmethod
+    def lowercase_email(cls, value: str) -> str:
+        return normalize_email(value)
+
     # Exactly 6 digits - anything else is rejected before our code runs.
     code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 
 class OTPResend(BaseModel):
     email: str
+
+    @field_validator("email")
+    @classmethod
+    def lowercase_email(cls, value: str) -> str:
+        return normalize_email(value)
 
 
 class AccountDelete(BaseModel):

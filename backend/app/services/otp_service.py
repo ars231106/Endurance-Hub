@@ -1,8 +1,8 @@
 import secrets
-from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.clock import as_aware, utc_in, utcnow
 from app.models.otp import EmailOTP
 
 OTP_LIFETIME_MINUTES = 10
@@ -20,7 +20,7 @@ def issue_otp(db: Session, email: str) -> str:
     db.add(EmailOTP(
         email=email,
         code=code,
-        expires_at=datetime.utcnow() + timedelta(minutes=OTP_LIFETIME_MINUTES),
+        expires_at=utc_in(minutes=OTP_LIFETIME_MINUTES),
     ))
     db.commit()
     return code
@@ -28,21 +28,23 @@ def issue_otp(db: Session, email: str) -> str:
 
 def seconds_until_resend_allowed(db: Session, email: str) -> int:
     otp = db.query(EmailOTP).filter(EmailOTP.email == email).first()
-    if otp is None:
+    if otp is None or otp.created_at is None:
         return 0
-    elapsed = (datetime.utcnow() - otp.created_at).total_seconds()
+    elapsed = (utcnow() - as_aware(otp.created_at)).total_seconds()
     return max(0, int(RESEND_COOLDOWN_SECONDS - elapsed))
 
 
 def check_otp(db: Session, email: str, code: str) -> str:
     """Returns 'ok', 'expired', 'locked', or 'wrong'."""
     otp = db.query(EmailOTP).filter(EmailOTP.email == email).first()
-    if otp is None or datetime.utcnow() > otp.expires_at:
+    if otp is None or utcnow() > as_aware(otp.expires_at):
         return "expired"
     if otp.attempts >= MAX_ATTEMPTS:
         return "locked"
 
-    if otp.code != code:
+    # Constant-time compare: a plain != leaks how many leading digits
+    # matched through timing, which narrows a 6-digit space fast.
+    if not secrets.compare_digest(otp.code, code):
         # Count the failure BEFORE returning, so guesses are always limited.
         otp.attempts += 1
         db.commit()

@@ -21,11 +21,11 @@ Design decisions worth defending:
 import hashlib
 import logging
 import secrets
-from datetime import datetime, timedelta
 from typing import Optional, Tuple
 
 from sqlalchemy.orm import Session
 
+from app.clock import as_aware, utc_in, utcnow
 from app.models.password_reset import PasswordReset
 
 log = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ def issue_reset_token(db: Session, email: str, ip: Optional[str] = None) -> str:
     db.add(PasswordReset(
         email=email,
         token_hash=_hash(token),
-        expires_at=datetime.utcnow() + timedelta(minutes=RESET_LIFETIME_MINUTES),
+        expires_at=utc_in(minutes=RESET_LIFETIME_MINUTES),
         requested_ip=ip,
     ))
     db.commit()
@@ -82,19 +82,19 @@ def consume_reset_token(db: Session, token: str) -> Tuple[Optional[str], str]:
         return None, "invalid"
     if record.used_at is not None:
         return None, "used"
-    if datetime.utcnow() > record.expires_at:
+    if utcnow() > as_aware(record.expires_at):
         return None, "expired"
 
     # Mark spent before the password is changed. If anything downstream
     # fails, the token is still burnt - failing closed, not open.
-    record.used_at = datetime.utcnow()
+    record.used_at = utcnow()
     db.commit()
     return record.email, "ok"
 
 
 def purge_expired_resets(db: Session) -> int:
     """Housekeeping: drop tokens that can no longer be used."""
-    cutoff = datetime.utcnow() - timedelta(days=1)
+    cutoff = utc_in(days=-1)
     removed = (
         db.query(PasswordReset)
         .filter(PasswordReset.expires_at < cutoff)

@@ -20,11 +20,12 @@ Revocation has two granularities:
 
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Optional
 
 from jose import JWTError, jwt
 
+from app.clock import utcnow
 from app.config import settings
 from app.services import cache
 
@@ -36,12 +37,8 @@ ACCESS = "access"
 REFRESH = "refresh"
 
 
-def _now() -> datetime:
-    return datetime.utcnow()
-
-
 def _encode(subject: str, token_type: str, lifetime: timedelta) -> str:
-    issued = _now()
+    issued = utcnow()
     payload = {
         "sub": subject,
         "type": token_type,
@@ -142,7 +139,7 @@ def revoke_token(payload: dict) -> bool:
     if not jti or not expiry:
         return False
 
-    seconds_left = int(float(expiry) - _now().timestamp())
+    seconds_left = int(float(expiry) - utcnow().timestamp())
     if seconds_left <= 0:
         return True  # already expired; nothing to revoke
     return cache.set_add(_jti_key(jti), seconds_left)
@@ -155,7 +152,7 @@ def revoke_all_for_user(subject: str) -> bool:
     of how many sessions exist.
     """
     ttl = settings.refresh_token_days * 86_400
-    cache.cache_set(_epoch_key(subject), _now().timestamp(), ttl)
+    cache.cache_set(_epoch_key(subject), utcnow().timestamp(), ttl)
     return cache.available()
 
 

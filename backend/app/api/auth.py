@@ -1,10 +1,10 @@
 import logging
-from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.clock import utcnow
 from app.config import settings
 from app.databases.database import get_db
 from app.dependencies import get_current_token_payload, get_current_user
@@ -320,7 +320,7 @@ def request_account_deletion(
 
     # Soft delete: mark now, purge permanently after the 5-day grace
     # period so an accidental click is recoverable.
-    current_user.delete_requested_at = datetime.utcnow()
+    current_user.delete_requested_at = utcnow()
     db.commit()
     db.refresh(current_user)
     log.info("account deletion requested", extra={"user_id": current_user.id})
