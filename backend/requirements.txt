@@ -22,7 +22,7 @@ pydantic==2.14.1
 passlib==1.7.4
 # passlib 1.7.4 reads bcrypt.__about__, which bcrypt removed in 4.1, so
 # anything newer breaks password hashing at runtime.
-bcrypt==4.0.1
+bcrypt==5.1.0
 python-jose==3.5.0
 # Schema migrations. Replaces the additive-only schema_sync, which could
 # add columns but never rename, drop or backfill.
