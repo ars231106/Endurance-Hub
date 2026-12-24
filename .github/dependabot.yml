@@ -1,0 +1,34 @@
+version: 2
+
+# Dependencies are pinned, which makes the build reproducible but also
+# makes it go stale silently. Dependabot is the other half of that trade:
+# pinning stops surprise breakage, this stops the pins rotting. Each
+# update arrives as a PR that CI has to prove before it can merge.
+
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    groups:
+      # One PR for routine patch bumps instead of eight. Majors stay
+      # separate because they are the ones that need reading.
+      patch-and-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, ci]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, docker]

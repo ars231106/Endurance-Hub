@@ -1,21 +1,35 @@
-fastapi
-uvicorn[standard]
+# Fully pinned, deliberately.
+#
+# This file used to list bare package names. Twice in one day that bit us:
+# SQLAlchemy 2.1 changed the default Postgres driver from psycopg2 to
+# psycopg v3 and every connection started failing, and ruff 0.17 changed
+# what it flags and turned a green build red with no code change. An
+# unpinned dependency means the artefact you tested is not the artefact
+# you ship.
+#
+# Versions below are the exact set CI resolved and the full test suite
+# passed against. Upgrades are now a deliberate commit - Dependabot opens
+# the PR, CI proves it, you merge it.
+
+fastapi==0.143.3
+uvicorn[standard]==0.54.0
 # Production process manager: gunicorn supervises several uvicorn workers
 # and restarts any that die. uvicorn alone runs a single process.
-gunicorn
-sqlalchemy
-psycopg2-binary
-pydantic
-passlib
-# Pinned: passlib 1.7.4 reads bcrypt.__about__, which bcrypt removed in
-# 4.1, so anything newer breaks password hashing at runtime.
+gunicorn==26.2.0
+sqlalchemy==2.1.5
+psycopg2-binary==2.9.13
+pydantic==2.14.1
+passlib==1.7.4
+# passlib 1.7.4 reads bcrypt.__about__, which bcrypt removed in 4.1, so
+# anything newer breaks password hashing at runtime.
 bcrypt==4.0.1
-python-jose
+python-jose==3.5.0
 # Schema migrations. Replaces the additive-only schema_sync, which could
 # add columns but never rename, drop or backfill.
-alembic
-# Rate limiting, token revocation and the analytics cache. Optional at
-# runtime - the app degrades rather than failing when Redis is absent.
-redis
+alembic==1.20.0
+# Rate limiting, token revocation, idempotency keys and the analytics
+# cache. Optional at runtime - the app degrades rather than failing when
+# Redis is absent.
+redis==8.1.0
 # Error reporting. Also optional; only initialised when SENTRY_DSN is set.
-sentry-sdk
+sentry-sdk==2.72.0
