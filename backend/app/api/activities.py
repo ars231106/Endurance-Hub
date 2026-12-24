@@ -1,7 +1,9 @@
+import base64
+import hashlib
 from datetime import date as date_type
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.analytics import invalidate_user_cache
@@ -11,9 +13,11 @@ from app.dependencies import get_current_user
 from app.models.activity import Activity
 from app.models.user import User
 from app.schemas.activity_schemas import ActivityCreate, ActivityOut, ActivityUpdate
-from app.services import rate_limit
+from app.services import idempotency, rate_limit
 
 router = APIRouter(prefix="/activities", tags=["activities"])
+
+MAX_PAGE = 200
 
 
 def get_owned_activity(activity_id: int, db: Session, user: User) -> Activity:
@@ -32,14 +36,51 @@ def get_owned_activity(activity_id: int, db: Session, user: User) -> Activity:
     return activity
 
 
+def _etag(activity: Activity) -> str:
+    """A version marker for one activity.
+
+    Derived from the row's own id and updated_at, so it changes whenever
+    the row changes and never collides across rows. Weak-validator syntax
+    because this is a semantic equivalence, not a byte-for-byte one.
+    """
+    stamp = activity.updated_at.isoformat() if activity.updated_at else "0"
+    return 'W/"' + hashlib.sha256(f"{activity.id}:{stamp}".encode()).hexdigest()[:24] + '"'
+
+
+def _encode_cursor(activity: Activity) -> str:
+    raw = f"{activity.date.isoformat()}|{activity.id}"
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def _decode_cursor(cursor: str):
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        day, raw_id = base64.urlsafe_b64decode(padded).decode().split("|")
+        return date_type.fromisoformat(day), int(raw_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid cursor") from None
+
+
 @router.post("", response_model=ActivityOut, status_code=status.HTTP_201_CREATED)
 def create_activity(
     payload: ActivityCreate,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
 ):
     rate_limit.enforce(request, "write", current_user.email)
+
+    # A retry of a request whose response never arrived must not create a
+    # second session. Returns the original response instead of repeating
+    # the write.
+    if idempotency.valid(idempotency_key):
+        cached = idempotency.lookup(current_user.id, idempotency_key, "POST /activities")
+        if cached is not None:
+            response.status_code = cached["status"]
+            response.headers["Idempotent-Replay"] = "true"
+            return cached["body"]
 
     # user_id comes from the verified token, never from the request body -
     # clients cannot log activities as someone else.
@@ -58,45 +99,96 @@ def create_activity(
     db.refresh(activity)
     # Every cached analytics response for this user is now stale.
     invalidate_user_cache(current_user.id)
-    return activity
+
+    body = ActivityOut.model_validate(activity).model_dump()
+    if idempotency.valid(idempotency_key):
+        idempotency.remember(
+            current_user.id, idempotency_key, "POST /activities", 201, body
+        )
+    response.headers["ETag"] = _etag(activity)
+    return body
 
 
 @router.get("", response_model=List[ActivityOut])
 def list_activities(
+    response: Response,
     limit: int = 50,
     offset: int = 0,
+    cursor: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Newest first, with limit/offset pagination so the response stays
-    # small even after years of training data.
-    return (
-        db.query(Activity)
-        .filter(Activity.user_id == current_user.id)
-        .order_by(Activity.date.desc(), Activity.id.desc())
-        .offset(offset)
-        .limit(min(limit, 200))
-        .all()
-    )
+    """Newest first.
+
+    Two pagination modes. `cursor` is the one to use: it carries the last
+    row's (date, id) so the database can seek straight to the next page
+    using the (user_id, date) index. `offset` is kept because the existing
+    frontend uses it, but it degrades on deep pages - the database still
+    has to walk and discard every skipped row.
+    """
+    limit = max(1, min(limit, MAX_PAGE))
+    query = db.query(Activity).filter(Activity.user_id == current_user.id)
+
+    # Order matters when building this, and not just in SQL: SQLAlchemy
+    # refuses to apply criteria or ORDER BY to a query that already
+    # carries LIMIT/OFFSET, because the result would silently differ from
+    # what you wrote. So: filter, then order, then paginate.
+    if cursor:
+        last_date, last_id = _decode_cursor(cursor)
+        # Keyset condition matching the ORDER BY below: strictly older by
+        # date, or the same date with a lower id.
+        query = query.filter(
+            (Activity.date < last_date)
+            | ((Activity.date == last_date) & (Activity.id < last_id))
+        )
+
+    query = query.order_by(Activity.date.desc(), Activity.id.desc())
+
+    if not cursor:
+        query = query.offset(max(0, offset))
+
+    rows = query.limit(limit).all()
+
+    # Returned as a header so the response body stays a plain array and
+    # existing clients keep working.
+    if len(rows) == limit:
+        response.headers["X-Next-Cursor"] = _encode_cursor(rows[-1])
+    return rows
 
 
 @router.get("/{activity_id}", response_model=ActivityOut)
 def get_activity(
     activity_id: int,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return get_owned_activity(activity_id, db, current_user)
+    activity = get_owned_activity(activity_id, db, current_user)
+    response.headers["ETag"] = _etag(activity)
+    return activity
 
 
 @router.put("/{activity_id}", response_model=ActivityOut)
 def update_activity(
     activity_id: int,
     payload: ActivityUpdate,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    if_match: Optional[str] = Header(default=None, alias="If-Match"),
 ):
     activity = get_owned_activity(activity_id, db, current_user)
+
+    # Optimistic concurrency. Two devices editing the same session would
+    # otherwise silently last-write-wins; with If-Match the second one is
+    # told its copy is stale instead of destroying the first one's edit.
+    # Optional, so existing clients are unaffected.
+    if if_match is not None and if_match.strip() != "*":
+        if if_match.strip() != _etag(activity):
+            raise HTTPException(
+                status_code=status.HTTP_412_PRECONDITION_FAILED,
+                detail="This activity was modified elsewhere. Reload and try again.",
+            )
 
     # exclude_unset -> only fields the client actually sent are applied,
     # so a partial update never wipes the other columns.
@@ -117,6 +209,7 @@ def update_activity(
     db.commit()
     db.refresh(activity)
     invalidate_user_cache(current_user.id)
+    response.headers["ETag"] = _etag(activity)
     return activity
 
 
@@ -125,8 +218,17 @@ def delete_activity(
     activity_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    if_match: Optional[str] = Header(default=None, alias="If-Match"),
 ):
     activity = get_owned_activity(activity_id, db, current_user)
+
+    if if_match is not None and if_match.strip() != "*":
+        if if_match.strip() != _etag(activity):
+            raise HTTPException(
+                status_code=status.HTTP_412_PRECONDITION_FAILED,
+                detail="This activity was modified elsewhere. Reload and try again.",
+            )
+
     db.delete(activity)
     db.commit()
     invalidate_user_cache(current_user.id)
