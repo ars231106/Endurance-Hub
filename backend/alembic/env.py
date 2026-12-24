@@ -7,7 +7,7 @@ migrations can never run against a different database than the app.
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
 
 from app.config import settings
 from app.models.activity import Activity  # noqa: F401 - registers the table
@@ -18,7 +18,9 @@ from app.models.user import User  # noqa: F401 - registers the table
 
 config = context.config
 
-if config.config_file_name is not None:
+# Only for the alembic CLI. fileConfig disables every existing logger, so at
+# app startup it swallowed the "migration failed" error itself.
+if config.config_file_name is not None and config.attributes.get("configure_logging", True):
     fileConfig(config.config_file_name)
 
 # Normalised in app.config, so Alembic and the application engine can
@@ -61,6 +63,11 @@ def run_migrations_online() -> None:
             render_as_batch=connection.dialect.name == "sqlite",
         )
         with context.begin_transaction():
+            if connection.dialect.name == "postgresql":
+                # Every worker migrates on boot and Alembic takes no lock of
+                # its own. Transaction-scoped, so it also works through
+                # Neon's pooler and can never be left held.
+                connection.execute(text("SELECT pg_advisory_xact_lock(7203001)"))
             context.run_migrations()
 
 

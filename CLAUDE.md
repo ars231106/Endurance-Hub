@@ -62,6 +62,11 @@ model, or `alembic check` reads it as one to drop and CI fails.
   catch this; only a real pooled deploy will.
 - **`create_all()` never adds columns.** Alembic owns the schema.
   `schema_sync.py` survives only as a fallback.
+- **The fallback can block migrations.** It once created `password_resets`
+  while the version stayed at `0001`, so `0002` failed on every boot,
+  unlogged, until code needing `0003` took logins down. CI
+  migrates an empty database and cannot catch this; `test_migrations.py`
+  rebuilds that state.
 - **Pin your tools.** ruff 0.17 changed what it flags and turned a green
   build red with no code change. Everything in `requirements*.txt` is pinned
   deliberately; Dependabot proposes upgrades, CI proves them.

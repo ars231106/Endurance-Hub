@@ -11,9 +11,9 @@ detect that case and *stamp* the database at the baseline instead -
 recording "you are already at revision 0001" without executing it.
 
 The caveat worth knowing: with several instances booting at once, each
-would try to migrate. Alembic takes a lock on its version table so they
-serialise rather than corrupt anything, but at larger scale migrations
-belong in a release command that runs exactly once.
+tries to migrate. An advisory lock in alembic/env.py makes them take turns,
+but at larger scale migrations belong in a release command that runs
+exactly once.
 """
 
 import logging
@@ -40,6 +40,8 @@ def _config():
     # Escaped: ConfigParser reads a bare % as interpolation syntax, and a
     # URL-encoded password can contain one.
     cfg.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+    # The app has already configured logging; see alembic/env.py.
+    cfg.attributes["configure_logging"] = False
     return cfg
 
 
