@@ -49,6 +49,27 @@ def test_health_is_liveness_only(client):
     assert "checks" not in body
 
 
+def test_ready_fails_when_a_column_is_missing(client, monkeypatch):
+    """A reachable database with a stale schema is not ready."""
+    from sqlalchemy import Column, Integer, MetaData, Table
+    from sqlalchemy.orm import registry
+
+    from app import main
+
+    stale = registry(metadata=MetaData())
+
+    class Ghost:
+        pass
+
+    stale.map_imperatively(
+        Ghost, Table("users", stale.metadata, Column("not_migrated", Integer, primary_key=True))
+    )
+    monkeypatch.setattr(main.Base, "registry", stale)
+    resp = client.get("/ready")
+    assert resp.status_code == 503
+    assert resp.json()["ready"] is False
+
+
 def test_ready_checks_dependencies(client):
     body = client.get("/ready").json()
     assert body["ready"] is True

@@ -75,7 +75,7 @@ Render → Logs. The app logs its failure before exiting.
 | `DATABASE_URL still points at a local...` | dev URL in production | set the Neon URL |
 | `ModuleNotFoundError: psycopg` | SQLAlchemy chose the v3 driver | URL must say `postgresql+psycopg2://` |
 | `unsupported startup parameter` | §1 trap | see above |
-| `migration failed, falling back` | **not fatal** — app continues on the existing schema | investigate, but no outage |
+| `migration failed, falling back` | app starts on the old schema; `/ready` returns 503 if the code needs newer columns | roll back (§4), then fix the migration |
 
 ---
 

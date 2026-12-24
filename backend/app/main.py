@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
-from sqlalchemy import text  # noqa: E402
+from sqlalchemy import select  # noqa: E402
 from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
 
 from app.api.activities import router as activities_router  # noqa: E402
@@ -195,9 +195,12 @@ def ready():
     """
     checks = {}
     try:
-        db = SessionLocal()
-        db.execute(text("SELECT 1"))
-        db.close()
+        # Selects every mapped column rather than SELECT 1: a failed
+        # migration leaves the database reachable but missing columns, and
+        # that once passed the deploy check while every login returned 500.
+        with SessionLocal() as db:
+            for mapper in Base.registry.mappers:
+                db.execute(select(mapper.class_).limit(0))
         checks["database"] = "ok"
     except Exception as exc:  # noqa: BLE001
         checks["database"] = f"error: {exc.__class__.__name__}"
