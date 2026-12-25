@@ -39,15 +39,24 @@ def check_otp(db: Session, email: str, code: str) -> str:
     otp = db.query(EmailOTP).filter(EmailOTP.email == email).first()
     if otp is None or utcnow() > as_aware(otp.expires_at):
         return "expired"
-    if otp.attempts >= MAX_ATTEMPTS:
+    # Read before the commit below expires the row: a resend may delete it.
+    otp_id, expected = otp.id, otp.code
+
+    # Claim an attempt BEFORE comparing, with the limit inside the UPDATE.
+    # Checking and incrementing separately let simultaneous guesses all read
+    # the same count and all get past the limit.
+    claimed = (
+        db.query(EmailOTP)
+        .filter(EmailOTP.id == otp_id, EmailOTP.attempts < MAX_ATTEMPTS)
+        .update({EmailOTP.attempts: EmailOTP.attempts + 1}, synchronize_session=False)
+    )
+    db.commit()
+    if not claimed:
         return "locked"
 
     # Constant-time compare: a plain != leaks how many leading digits
     # matched through timing, which narrows a 6-digit space fast.
-    if not secrets.compare_digest(otp.code, code):
-        # Count the failure BEFORE returning, so guesses are always limited.
-        otp.attempts += 1
-        db.commit()
+    if not secrets.compare_digest(expected, code):
         return "wrong"
 
     # Success: the code is single-use, so remove it immediately.
