@@ -103,10 +103,6 @@ twice.
 ## Next up
 
 Follow `docs/ROADMAP.md` in order. Section 2 (concurrency, caching,
-measurement) first - those items fix live bugs *and* carry the most weight
-in a design discussion, so they pay twice.
-
-Two live bugs worth knowing about now, both in roadmap §2: the OTP attempt
-counter is read-modify-write, so concurrent attempts can both pass the
-limit check; and streaks are computed in UTC, so any user outside UTC gets
-a wrong answer around midnight.
+measurement) first - what remains there improves the running service *and*
+carries the most weight in a design discussion, so it pays twice. Its two
+live bugs, the OTP attempt counter and UTC streaks, are fixed.

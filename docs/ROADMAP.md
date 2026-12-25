@@ -31,14 +31,12 @@ operations (production-only). Both matter; neither substitutes.
 **Highest value — these count twice.** Each one answers an interview
 question *and* fixes something real.
 
-- [ ] **Atomic OTP attempt counter** — `UPDATE ... WHERE attempts < max`.
-      Currently read-modify-write, so two concurrent attempts can both pass
-      the limit check. A live bug.
-- [ ] **Row lock or compare-and-set on the personal-record race** — two
-      activities finishing together can both claim a PR.
-- [ ] **Per-user time zone** so streaks use the user's local day. Streaks
-      are computed in UTC today, so anyone outside UTC gets a wrong answer
-      around midnight. A live bug.
+- [x] **Atomic OTP attempt counter** — `UPDATE ... WHERE attempts < max`
+      claims an attempt before the code is compared, so concurrent guesses
+      cannot pass the limit. Covered by a Postgres concurrency test.
+- [x] **Local day from the browser's time zone** — sent as `X-Timezone`
+      and used for streaks, weekly totals, load, thresholds and the default
+      activity date. A missing or invalid zone falls back to UTC.
 - [ ] **Precomputed weekly aggregates**, written on activity write or
       cached in Redis.
 - [ ] **Unique `(source, external_id)`** so an import retry can't
