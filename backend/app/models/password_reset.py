@@ -1,5 +1,6 @@
-from sqlalchemy import Column, DateTime, Index, Integer, String, func
+from sqlalchemy import Column, DateTime, Index, Integer, String
 
+from app.clock import utcnow
 from app.models.base import Base
 
 
@@ -26,7 +27,9 @@ class PasswordReset(Base):
     # Set the moment the token is spent, so a replayed link is rejected
     # even inside the expiry window.
     used_at = Column(DateTime(timezone=True), nullable=True)
-    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    # Set by the app: the migrations give this column no database default, and
+    # relying on one made every insert fail outside the test suite.
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     # Recorded for audit: which address requested the reset.
     requested_ip = Column(String, nullable=True)
 

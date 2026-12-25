@@ -9,10 +9,11 @@ import sys
 from pathlib import Path
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 from app.config import settings
 from app.databases.database import engine
+from app.models.base import Base
 
 BACKEND = Path(__file__).resolve().parents[1]
 SCHEMA = "migration_test"
@@ -66,3 +67,19 @@ def test_upgrade_recovers_from_a_table_the_fallback_created(stuck_at_0001):
     assert upgraded.returncode == 0, upgraded.stderr
     checked = _alembic("check")
     assert checked.returncode == 0, checked.stderr
+
+
+def test_migrated_columns_have_the_defaults_the_models_rely_on(stuck_at_0001):
+    """The suite builds its tables from the models, so a server_default no
+    migration creates works here and fails every insert in production."""
+    upgraded = _alembic("upgrade", "head")
+    assert upgraded.returncode == 0, upgraded.stderr
+    missing = []
+    for table in Base.metadata.sorted_tables:
+        actual = {c["name"]: c for c in inspect(engine).get_columns(table.name, schema=SCHEMA)}
+        missing += [
+            f"{table.name}.{column.name}"
+            for column in table.columns
+            if column.server_default is not None and actual[column.name]["default"] is None
+        ]
+    assert not missing

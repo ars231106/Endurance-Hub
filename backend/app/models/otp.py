@@ -1,5 +1,6 @@
-from sqlalchemy import CheckConstraint, Column, DateTime, Integer, String, func
+from sqlalchemy import CheckConstraint, Column, DateTime, Integer, String
 
+from app.clock import utcnow
 from app.models.base import Base
 
 
@@ -15,7 +16,9 @@ class EmailOTP(Base):
     # Attempt counter lets us lock the code after 5 wrong guesses,
     # so a 6-digit OTP can't be brute-forced.
     attempts = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    # Set by the app: the migrations give this column no database default, and
+    # relying on one made every insert fail outside the test suite.
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
     __table_args__ = (
         CheckConstraint("attempts >= 0", name="ck_email_otps_attempts_non_negative"),
