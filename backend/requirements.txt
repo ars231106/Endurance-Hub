@@ -35,4 +35,4 @@ redis==8.1.0
 # a missing zone silently falls back to UTC.
 tzdata==2026.6
 # Error reporting. Also optional; only initialised when SENTRY_DSN is set.
-sentry-sdk==2.72.0
+sentry-sdk==3.1.0
