@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 
+from app.clock import utcnow
 from app.services import cache
 from conftest import read_otp
 
@@ -142,8 +143,8 @@ class TestOptimisticConcurrency:
 class TestCursorPagination:
     def test_cursor_walks_every_row_exactly_once(self, client, verified_user):
         h = verified_user["headers"]
-        from datetime import date, timedelta
-        today = date.today()
+        from datetime import timedelta
+        today = utcnow().date()
         for i in range(7):
             client.post("/activities", json=_activity(
                 date=str(today - timedelta(days=i)), duration_min=20 + i,

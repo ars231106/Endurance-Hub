@@ -1,7 +1,11 @@
-from fastapi import Depends, HTTPException, status
+from datetime import date
+from typing import Optional
+
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from app.clock import today_in
 from app.databases.database import get_db
 from app.models.user import User
 from app.services.auth_services import ACCESS, decode_token
@@ -47,6 +51,14 @@ def get_current_user(
     # A soft-deleted account keeps working during its grace period so the
     # user can cancel - but it must not be usable once purging is due.
     return user
+
+
+def local_today(
+    x_timezone: Optional[str] = Header(default=None, alias="X-Timezone"),
+) -> date:
+    """Today, where the user is. The server runs in UTC, so using its own
+    date gives anyone else the wrong day around midnight."""
+    return today_in(x_timezone)
 
 
 def get_current_token_payload(token: str = Depends(oauth2_scheme)) -> dict:

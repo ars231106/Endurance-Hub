@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.analytics import invalidate_user_cache
 from app.constants import DISTANCE_TYPES
 from app.databases.database import get_db
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, local_today
 from app.models.activity import Activity
 from app.models.user import User
 from app.schemas.activity_schemas import ActivityCreate, ActivityOut, ActivityUpdate
@@ -68,6 +68,7 @@ def create_activity(
     response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    today: date_type = Depends(local_today),
     idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
 ):
     rate_limit.enforce(request, "write", current_user.email)
@@ -91,7 +92,7 @@ def create_activity(
         duration_min=payload.duration_min,
         rpe=payload.rpe,
         avg_hr=payload.avg_hr,
-        date=payload.date or date_type.today(),
+        date=payload.date or today,
         notes=payload.notes,
     )
     db.add(activity)

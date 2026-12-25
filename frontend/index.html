@@ -1655,12 +1655,23 @@ async function refreshSession() {
 // expired session - refreshing there would be wrong.
 const NO_REFRESH = ["/login", "/verify-email", "/refresh", "/reset-password", "/forgot-password"];
 
+// The user's calendar date as YYYY-MM-DD. toISOString() converts to UTC
+// first, which is yesterday for the first hours of a day east of Greenwich.
+function localDate(d = new Date()) {
+  const pad = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 // Small wrapper around fetch: attaches the JWT header, transparently
 // renews an expired session, parses JSON, and throws a readable error.
 async function api(method, path, body, _retried) {
   const headers = { "Content-Type": "application/json" };
   const token = localStorage.getItem("token");
   if (token) headers["Authorization"] = "Bearer " + token;
+  // The server runs in UTC and needs this to know which day "today" is.
+  // Read per request, so it follows someone who travels with a tab open.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone) headers["X-Timezone"] = zone;
 
   const resp = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
 
@@ -2388,7 +2399,7 @@ function weekStartKey() {
   const now = new Date();
   const monday = new Date(now);
   monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  return monday.toISOString().slice(0, 10);
+  return localDate(monday);
 }
 
 // The weekly endpoint returns totals only, so per-sport progress is summed
@@ -2504,7 +2515,7 @@ function renderCalendar() {
   const cells = [];
   for (let i = 90; i >= 0; i--) {
     const d = new Date(today); d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
+    const key = localDate(d);
     const load = byDay[key] || 0;
     const lvl = load === 0 ? 0 : load < 150 ? 1 : load < 300 ? 2 : load < 500 ? 3 : 4;
     // Tiny stagger so the grid pops in left-to-right rather than at once.
@@ -2526,9 +2537,9 @@ function setSort(v) { state.sort = v; renderFeed(); }
 function visibleActivities() {
   const now = new Date();
   const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  const mondayKey = monday.toISOString().slice(0, 10);
+  const mondayKey = localDate(monday);
   const monthAgo = new Date(now); monthAgo.setDate(now.getDate() - 30);
-  const monthKey = monthAgo.toISOString().slice(0, 10);
+  const monthKey = localDate(monthAgo);
 
   const list = state.activities.filter(a => {
     // The sport tabs filter by category, so "Strength" covers gym work,
@@ -2634,7 +2645,7 @@ async function duplicateActivity(id) {
   const a = state.activities.find(x => x.id === id);
   await api("POST", "/activities", {
     activity_type: a.activity_type, distance_km: a.distance_km, duration_min: a.duration_min,
-    rpe: a.rpe, avg_hr: a.avg_hr, date: new Date().toISOString().slice(0, 10), notes: a.notes,
+    rpe: a.rpe, avg_hr: a.avg_hr, date: localDate(), notes: a.notes,
   });
   toast("Session copied to today"); refreshAll();
 }
@@ -2725,7 +2736,7 @@ function openLogModal(id) {
   modalType = a ? a.activity_type : "run";
   modalCat = meta(modalType).cat;
   modalRpe = a ? a.rpe : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   openModal(`
     <div class="modal-head"><h3>${a ? "Edit session" : "Log a session"}</h3><button onclick="closeModal()" aria-label="Close">${ic("x")}</button></div>
