@@ -11,26 +11,26 @@
 # passed against. Upgrades are now a deliberate commit - Dependabot opens
 # the PR, CI proves it, you merge it.
 
-fastapi==0.143.3
-uvicorn[standard]==0.54.0
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
 # Production process manager: gunicorn supervises several uvicorn workers
 # and restarts any that die. uvicorn alone runs a single process.
 gunicorn==26.2.0
-sqlalchemy==2.1.5
+sqlalchemy==2.1.10
 psycopg2-binary==2.9.13
-pydantic==2.14.1
-passlib==1.7.4
+pydantic==2.14.4
+passlib==1.9.6
 # passlib 1.7.4 reads bcrypt.__about__, which bcrypt removed in 4.1, so
 # anything newer breaks password hashing at runtime.
 bcrypt==4.0.1
 python-jose==3.5.0
 # Schema migrations. Replaces the additive-only schema_sync, which could
 # add columns but never rename, drop or backfill.
-alembic==1.20.0
+alembic==1.20.1
 # Rate limiting, token revocation, idempotency keys and the analytics
 # cache. Optional at runtime - the app degrades rather than failing when
 # Redis is absent.
-redis==8.1.0
+redis==8.2.1
 # Time zone names. The slim Docker image and Windows ship without them, and
 # a missing zone silently falls back to UTC.
 tzdata==2026.6
