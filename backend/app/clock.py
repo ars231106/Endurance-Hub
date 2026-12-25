@@ -12,7 +12,9 @@ timestamp the app produces has to be aware too. One function, used
 everywhere, is how that stays true.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from typing import Optional
+from zoneinfo import ZoneInfo
 
 
 def utcnow() -> datetime:
@@ -23,6 +25,19 @@ def utcnow() -> datetime:
 def utc_in(**delta) -> datetime:
     """utcnow() plus a timedelta, e.g. utc_in(minutes=10)."""
     return utcnow() + timedelta(**delta)
+
+
+def today_in(zone: Optional[str]) -> date:
+    """The current calendar date in an IANA zone, or in UTC if unusable.
+
+    The name is client input. A bad one falls back rather than failing: a
+    date that is off for a few hours beats a dashboard that will not load.
+    """
+    try:
+        return utcnow().astimezone(ZoneInfo(zone or "UTC")).date()
+    except (KeyError, ValueError, OSError):
+        # OSError: a zone name is a file path, so "America" is a directory.
+        return utcnow().date()
 
 
 def as_aware(value: datetime) -> datetime:

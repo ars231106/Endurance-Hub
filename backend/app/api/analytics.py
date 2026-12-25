@@ -36,7 +36,7 @@ from app.constants import (
     THRESHOLD_TARGET_MINUTES,
 )
 from app.databases.database import get_db
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, local_today
 from app.models.activity import Activity
 from app.models.user import User
 from app.services import cache
@@ -54,7 +54,9 @@ def _cached(user: User, name: str, compute: Callable[[], Any], **params) -> Any:
     """Serves a computed response from Redis when it is still fresh.
 
     Keyed by user so one athlete's data can never be served to another -
-    the single most dangerous bug a cache can introduce.
+    the single most dangerous bug a cache can introduce. Anything relative
+    to the current day must also pass `today`, or yesterday's answer is
+    served after midnight and one time zone's answer to another.
     """
     if settings.analytics_cache_seconds <= 0:
         return compute()
@@ -147,12 +149,12 @@ def weekly(
     weeks: int = 8,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    today: date = Depends(local_today),
 ):
     weeks = max(1, min(weeks, 52))
 
     def compute():
         # Anchor every bucket to a Monday so weeks line up with the calendar.
-        today = date.today()
         this_monday = today - timedelta(days=today.weekday())
         window_start = this_monday - timedelta(weeks=weeks - 1)
 
@@ -200,7 +202,7 @@ def weekly(
             })
         return buckets
 
-    return _cached(current_user, "weekly", compute, weeks=weeks)
+    return _cached(current_user, "weekly", compute, weeks=weeks, today=today)
 
 
 # --- records --------------------------------------------------------------
@@ -251,7 +253,11 @@ def records(db: Session = Depends(get_db), current_user: User = Depends(get_curr
 # --- streak ---------------------------------------------------------------
 
 @router.get("/streak")
-def streak(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def streak(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(local_today),
+):
     def compute():
         # Only DISTINCT dates are needed, never the activities themselves:
         # ten sessions on one day are one streak day. This is at most a few
@@ -274,7 +280,6 @@ def streak(db: Session = Depends(get_db), current_user: User = Depends(get_curre
 
         # Count back from today - or yesterday, so the streak isn't reported
         # broken at 9am before today's session is logged.
-        today = date.today()
         day_set = set(active_days)
         anchor = today if today in day_set else today - timedelta(days=1)
         current = 0
@@ -284,13 +289,17 @@ def streak(db: Session = Depends(get_db), current_user: User = Depends(get_curre
 
         return {"current_streak": current, "longest_streak": longest}
 
-    return _cached(current_user, "streak", compute)
+    return _cached(current_user, "streak", compute, today=today)
 
 
 # --- load metrics ---------------------------------------------------------
 
 @router.get("/load-metrics")
-def load_metrics(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def load_metrics(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(local_today),
+):
     """Training-status metrics derived from session-RPE load. No sensors needed.
 
     ACWR     : acute (7d) load vs chronic (28d weekly average). Above ~1.5
@@ -303,8 +312,6 @@ def load_metrics(db: Session = Depends(get_db), current_user: User = Depends(get
                combination that precedes breakdown.
     """
     def compute():
-        today = date.today()
-
         # Daily load for the last 28 days, aggregated in SQL.
         rows = (
             db.query(Activity.date, func.sum(Activity.duration_min * Activity.rpe))
@@ -387,7 +394,7 @@ def load_metrics(db: Session = Depends(get_db), current_user: User = Depends(get
             "daily_load": [round(v) for v in reversed(last28)],
         }
 
-    return _cached(current_user, "load-metrics", compute)
+    return _cached(current_user, "load-metrics", compute, today=today)
 
 
 # --- thresholds -----------------------------------------------------------
@@ -402,7 +409,11 @@ def _riegel_factor(minutes: float) -> float:
 
 
 @router.get("/thresholds")
-def thresholds(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def thresholds(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(local_today),
+):
     """Estimated threshold pace for every distance sport.
 
     Threshold pace is roughly the effort you could hold for an hour, and it
@@ -419,7 +430,7 @@ def thresholds(db: Session = Depends(get_db), current_user: User = Depends(get_c
     so the UI can be honest about how much to trust it.
     """
     def compute():
-        cutoff = date.today() - timedelta(days=THRESHOLD_LOOKBACK_DAYS)
+        cutoff = today - timedelta(days=THRESHOLD_LOOKBACK_DAYS)
 
         # The tier logic is per-row and sport-specific, so it stays in
         # Python - but the query is narrowed to one sport family inside a
@@ -507,7 +518,7 @@ def thresholds(db: Session = Depends(get_db), current_user: User = Depends(get_c
 
         return out
 
-    return _cached(current_user, "thresholds", compute)
+    return _cached(current_user, "thresholds", compute, today=today)
 
 
 # --- by sport -------------------------------------------------------------

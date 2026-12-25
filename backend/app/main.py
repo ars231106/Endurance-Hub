@@ -116,7 +116,7 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=bool(settings.cors_origins),
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Timezone"],
     max_age=600,
 )
 # Compresses responses over 1 KB. The analytics payloads and the 168 KB

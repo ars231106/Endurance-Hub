@@ -4,12 +4,14 @@ from datetime import date, timedelta
 
 import pytest
 
+from app.clock import utcnow
+
 
 @pytest.fixture
 def athlete(client, verified_user):
     """A user with a mixed week: two runs, a gym session and a match."""
     h = verified_user["headers"]
-    today = date.today()
+    today = utcnow().date()
     sessions = [
         {"activity_type": "run", "distance_km": 10, "duration_min": 55, "rpe": 6,
          "date": str(today - timedelta(days=2))},
@@ -112,7 +114,7 @@ def test_old_sessions_are_ignored(client, verified_user):
     """A personal best from a year ago must not keep the threshold
     optimistic forever - only the recent window counts."""
     h = verified_user["headers"]
-    long_ago = (date.today() - timedelta(days=200)).isoformat()
+    long_ago = (utcnow().date() - timedelta(days=200)).isoformat()
     client.post("/activities", json={
         "activity_type": "run", "distance_km": 10, "duration_min": 40,
         "rpe": 9, "date": long_ago,
@@ -192,7 +194,7 @@ class TestSqlAggregationCorrectness:
         """Streak counts DISTINCT dates, so a double day is not a two-day
         streak - the query returns days, not activities."""
         h = verified_user["headers"]
-        today = str(date.today())
+        today = str(utcnow().date())
         for _ in range(3):
             client.post("/activities", json={
                 "activity_type": "run", "distance_km": 5, "duration_min": 25,
