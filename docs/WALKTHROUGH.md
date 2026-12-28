@@ -18,7 +18,7 @@ Python classes describing tables. `Base` (declarative base) is the registry; `Ba
 Request/response shapes. `UserCreate` validates registration input; `UserOut` deliberately has no password field, so a hash can never leak into a response. `ActivityCreate` enforces business rules declaratively (`distance_km > 0`, `1 <= rpe <= 10`) — invalid requests get a 422 before endpoint code runs. **Models = database rows (permanent). Schemas = request/response shapes (temporary).**
 
 ### `app/services/security.py`
-`hash_password` (bcrypt via Passlib) and `verify_password`. Bcrypt is one-way, salted and deliberately slow — three properties that protect passwords even if the database leaks.
+`hash_password` (bcrypt) and `verify_password`. Bcrypt is one-way, salted and deliberately slow — three properties that protect passwords even if the database leaks.
 
 ### `app/services/auth_services.py`
 Creates and verifies JWTs. Payload: `sub` (user email) + `exp` (expiry). Signed with `SECRET_KEY` (HS256). The signature makes tokens tamper-proof; the expiry limits damage from a stolen token.

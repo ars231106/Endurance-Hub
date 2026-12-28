@@ -21,7 +21,7 @@ operations (production-only). Both matter; neither substitutes.
 | Item | Status |
 |---|---|
 | Replace `schema_sync.py` with Alembic; drop startup schema changes | ✅ migrations `0001`–`0003`. `schema_sync` survives as a fallback only — removing it is still open |
-| Swap python-jose → PyJWT, passlib → bcrypt/Argon2 directly (pwdlib) | PyJWT ✅. passlib ❌ still to do, a one-class change behind `PasswordHasher` |
+| Swap python-jose → PyJWT, passlib → bcrypt directly | ✅ existing tokens and password hashes keep working |
 | Short-lived access tokens + rotating refresh | ✅ |
 | Rate limiting on login, register, resend-OTP | ✅ custom limiter, Redis-backed with in-process fallback |
 | Index `(user_id, date)` on activities | ✅ |

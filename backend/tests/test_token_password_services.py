@@ -13,7 +13,7 @@ from datetime import timedelta
 import pytest
 
 from app.clock import utcnow
-from app.services.security import PasslibHasher
+from app.services.security import BcryptHasher
 from app.services.token_service import PyJwtTokenService
 
 SECRET = "contract-test-secret-of-sufficient-length"
@@ -26,7 +26,7 @@ def tokens():
 
 @pytest.fixture
 def hasher():
-    return PasslibHasher()
+    return BcryptHasher()
 
 
 def _claims(minutes=5):
@@ -88,3 +88,16 @@ def test_accepts_existing_bcrypt_hashes(hasher):
     # Published bcrypt test vector.
     stored = "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW"
     assert hasher.verify("U*U", stored)
+
+
+def test_passwords_over_72_bytes_still_verify(hasher):
+    # Hashed by passlib before it was replaced. bcrypt 5 raises on input this
+    # long, which would lock out anyone with a long password.
+    stored = "$2b$12$hGwfoabsJo8Wfn3xWI7pxezM7IlCqGM6xlaxXb0FL1/AicodVZF0W"
+    assert hasher.verify("A1!" + "y" * 125, stored)
+    assert hasher.verify("A1!" + "y" * 125, hasher.hash("A1!" + "y" * 125))
+
+
+def test_text_after_a_nul_character_still_counts(hasher):
+    # C implementations of bcrypt stop at NUL, ignoring the rest.
+    assert not hasher.verify("Abc1!\0wrong", hasher.hash("Abc1!\0right"))

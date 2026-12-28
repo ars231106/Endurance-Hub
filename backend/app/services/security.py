@@ -1,12 +1,17 @@
 """Password hashing, behind an interface.
 
-Only PasslibHasher knows which library is in use, so replacing it touches
+Only BcryptHasher knows which library is in use, so replacing it touches
 one class and no endpoint.
 """
 
 from typing import Protocol
 
-from passlib.context import CryptContext
+import bcrypt
+
+# bcrypt only ever uses the first 72 bytes. Version 5 raises on longer input
+# where older ones ignored the rest, and we accept 128 characters, so without
+# this cut anyone with a long password could no longer log in.
+MAX_BCRYPT_BYTES = 72
 
 
 class PasswordHasher(Protocol):
@@ -15,18 +20,19 @@ class PasswordHasher(Protocol):
     def verify(self, password: str, password_hash: str) -> bool: ...
 
 
-class PasslibHasher:
-    def __init__(self) -> None:
-        self._context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+def _to_bytes(password: str) -> bytes:
+    return password.encode()[:MAX_BCRYPT_BYTES]
 
+
+class BcryptHasher:
     def hash(self, password: str) -> str:
-        return self._context.hash(password)
+        return bcrypt.hashpw(_to_bytes(password), bcrypt.gensalt()).decode()
 
     def verify(self, password: str, password_hash: str) -> bool:
-        return self._context.verify(password, password_hash)
+        return bcrypt.checkpw(_to_bytes(password), password_hash.encode())
 
 
-password_hasher: PasswordHasher = PasslibHasher()
+password_hasher: PasswordHasher = BcryptHasher()
 
 
 def hash_password(password: str) -> str:
