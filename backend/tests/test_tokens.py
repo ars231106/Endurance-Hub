@@ -55,8 +55,10 @@ def test_every_token_has_a_unique_id():
 
 def test_tampered_token_is_rejected(verified_user):
     token = verified_user["token"]
-    # Flip a character in the signature.
-    tampered = token[:-1] + ("a" if token[-1] != "a" else "b")
+    # The signature's first character, not its last: base64 ignores two bits
+    # of the last one, so about 1 change in 15 there left the token valid.
+    body, signature = token.rsplit(".", 1)
+    tampered = f"{body}.{'a' if signature[0] != 'a' else 'b'}{signature[1:]}"
     assert decode_token(tampered, ACCESS) is None
 
 
