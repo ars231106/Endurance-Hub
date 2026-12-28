@@ -15,7 +15,7 @@ fastapi==0.143.3
 uvicorn[standard]==0.54.0
 # Production process manager: gunicorn supervises several uvicorn workers
 # and restarts any that die. uvicorn alone runs a single process.
-gunicorn==26.2.0
+gunicorn==27.0.1
 sqlalchemy==2.1.5
 psycopg2-binary==2.9.13
 pydantic==2.14.1
