@@ -1,0 +1,85 @@
+"""What any TokenService or PasswordHasher must do, whichever library is behind it.
+
+The hash and token below were not made by the code under test: a replacement
+library must still accept what existing users already hold.
+"""
+
+import base64
+import hashlib
+import hmac
+import json
+from datetime import timedelta
+
+import pytest
+
+from app.clock import utcnow
+from app.services.security import PasslibHasher
+from app.services.token_service import JoseTokenService
+
+SECRET = "contract-test-secret-of-sufficient-length"
+
+
+@pytest.fixture
+def tokens():
+    return JoseTokenService(SECRET)
+
+
+@pytest.fixture
+def hasher():
+    return PasslibHasher()
+
+
+def _claims(minutes=5):
+    now = utcnow()
+    return {"sub": "a@example.test", "iat": now, "exp": now + timedelta(minutes=minutes)}
+
+
+def _handmade(header, signature_key=None):
+    """A token built from the JWT spec alone, optionally unsigned."""
+    def b64(raw):
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+    exp = int(utcnow().timestamp()) + 300
+    body = ".".join(
+        b64(json.dumps(part).encode()) for part in (header, {"sub": "a@example.test", "exp": exp})
+    )
+    if signature_key is None:
+        return f"{body}."
+    digest = hmac.new(signature_key.encode(), body.encode(), hashlib.sha256).digest()
+    return f"{body}.{b64(digest)}"
+
+
+def test_round_trip_returns_numeric_times(tokens):
+    decoded = tokens.decode(tokens.encode(_claims()))
+    assert decoded["sub"] == "a@example.test"
+    # Revocation compares these as numbers.
+    assert isinstance(decoded["iat"], int) and isinstance(decoded["exp"], int)
+
+
+def test_accepts_a_standard_token_from_elsewhere(tokens):
+    token = _handmade({"alg": "HS256", "typ": "JWT"}, SECRET)
+    assert tokens.decode(token)["sub"] == "a@example.test"
+
+
+def test_rejects_expired_foreign_and_malformed_tokens(tokens):
+    assert tokens.decode(tokens.encode(_claims(minutes=-5))) is None
+    assert tokens.decode(JoseTokenService(SECRET + "x").encode(_claims())) is None
+    assert tokens.decode("not-a-token") is None
+    assert tokens.decode("") is None
+
+
+def test_rejects_an_unsigned_token(tokens):
+    assert tokens.decode(_handmade({"alg": "none", "typ": "JWT"})) is None
+
+
+def test_hash_is_salted_and_verifies(hasher):
+    first, second = hasher.hash("Correct1!"), hasher.hash("Correct1!")
+    assert first != second
+    assert hasher.verify("Correct1!", first)
+    assert not hasher.verify("Wrong1!", first)
+
+
+def test_accepts_existing_bcrypt_hashes(hasher):
+    # Published bcrypt test vector.
+    stored = "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW"
+    assert hasher.verify("U*U", stored)
