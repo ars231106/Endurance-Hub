@@ -21,7 +21,7 @@ operations (production-only). Both matter; neither substitutes.
 | Item | Status |
 |---|---|
 | Replace `schema_sync.py` with Alembic; drop startup schema changes | ✅ migrations `0001`–`0003`. `schema_sync` survives as a fallback only — removing it is still open |
-| Swap python-jose → PyJWT, passlib → bcrypt/Argon2 directly (pwdlib) | ❌ do this *after* the `TokenService`/`PasswordHasher` interfaces below; then it's a one-class change |
+| Swap python-jose → PyJWT, passlib → bcrypt/Argon2 directly (pwdlib) | ❌ unblocked: a one-class change each, behind `TokenService`/`PasswordHasher` |
 | Short-lived access tokens + rotating refresh | ✅ |
 | Rate limiting on login, register, resend-OTP | ✅ custom limiter, Redis-backed with in-process fallback |
 | Index `(user_id, date)` on activities | ✅ |
@@ -69,8 +69,8 @@ One commit per pattern, so each is reviewable and explicable on its own.
       PendingDeletion → Purged
 - [ ] **`Notifier` strategy** (SMTP, HTTPS API, console) and an
       **`OtpPolicy`** object for expiry, attempts, cooldown
-- [ ] **`TokenService` / `PasswordHasher` interfaces** — do this one first;
-      it makes the library swap in §1 trivial
+- [x] **`TokenService` / `PasswordHasher` interfaces** — each library now
+      sits behind one class, so the swap in §1 is unblocked
 
 Honest framing: these improve testability and make the system explicable.
 They do not make it handle more traffic. Don't file them under hardening.

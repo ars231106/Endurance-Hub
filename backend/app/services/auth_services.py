@@ -23,15 +23,12 @@ import uuid
 from datetime import timedelta
 from typing import Optional
 
-from jose import JWTError, jwt
-
 from app.clock import utcnow
 from app.config import settings
 from app.services import cache
+from app.services.token_service import token_service
 
 log = logging.getLogger(__name__)
-
-ALGORITHM = "HS256"
 
 ACCESS = "access"
 REFRESH = "refresh"
@@ -48,7 +45,7 @@ def _encode(subject: str, token_type: str, lifetime: timedelta) -> str:
         "iat": issued,
         "exp": issued + lifetime,
     }
-    return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
+    return token_service.encode(payload)
 
 
 def create_access_token(subject: str) -> str:
@@ -69,15 +66,9 @@ def create_token_pair(subject: str) -> dict:
 
 
 def decode_token(token: str, expected_type: str = ACCESS) -> Optional[dict]:
-    """Verifies signature, expiry, type and revocation. None on any failure.
-
-    Pinning `algorithms` is not optional: letting the token declare its own
-    algorithm allows an attacker to set it to "none" and present an unsigned
-    token as valid.
-    """
-    try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
-    except JWTError:
+    """Verifies signature, expiry, type and revocation. None on any failure."""
+    payload = token_service.decode(token)
+    if payload is None:
         return None
 
     # A refresh token must not be accepted as an access token. Without this
