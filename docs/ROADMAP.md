@@ -38,14 +38,16 @@ question *and* fixes something real.
       and used for streaks, weekly totals, load, thresholds and the default
       activity date. A missing or invalid zone falls back to UTC.
 - [ ] **Precomputed weekly aggregates**, written on activity write or
-      cached in Redis.
+      cached in Redis. Not worth doing yet: under load Postgres sits almost
+      idle, and the typical dashboard queries take under 2 ms each.
 - [ ] **Unique `(source, external_id)`** so an import retry can't
       duplicate.
-- [ ] **Locust load test**: p95 before the caching change, and after.
+- [x] **Locust load test** — `backend/loadtest`. It found requests locking
+      up while waiting for database connections; with that fixed, dashboard
+      p95 at 20 users went from 13.0 s to 3.2 s on one PC.
 
 The last one matters more than it looks. "I added caching" is a claim;
-"p95 went from X to Y at N concurrent users, measured" is evidence — and
-it's the number the resume bullet is currently missing.
+"p95 went from X to Y at N concurrent users, measured" is evidence.
 
 ## 3. Design refactor
 
