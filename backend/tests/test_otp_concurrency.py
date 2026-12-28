@@ -10,14 +10,14 @@ from sqlalchemy import text
 
 from app.databases.database import SessionLocal, engine
 from app.models.otp import EmailOTP
-from app.services.otp_service import MAX_ATTEMPTS, check_otp, issue_otp
+from app.services.otp_service import OTP_POLICY, check_otp, issue_otp
 
 pytestmark = pytest.mark.skipif(
     engine.dialect.name != "postgresql", reason="needs real concurrent writers"
 )
 
 # Double the limit, and still within the default pool (5 + 5 overflow).
-GUESSES = MAX_ATTEMPTS * 2
+GUESSES = OTP_POLICY.max_attempts * 2
 
 
 def test_simultaneous_guesses_cannot_exceed_the_limit(unique_email):
@@ -36,10 +36,10 @@ def test_simultaneous_guesses_cannot_exceed_the_limit(unique_email):
     with ThreadPoolExecutor(GUESSES) as pool:
         results = list(pool.map(guess, range(GUESSES)))
 
-    assert results.count("wrong") == MAX_ATTEMPTS
-    assert results.count("locked") == GUESSES - MAX_ATTEMPTS
+    assert results.count("wrong") == OTP_POLICY.max_attempts
+    assert results.count("locked") == GUESSES - OTP_POLICY.max_attempts
 
     with SessionLocal() as db:
-        assert db.query(EmailOTP).filter(EmailOTP.email == unique_email).one().attempts == MAX_ATTEMPTS
+        assert db.query(EmailOTP).filter(EmailOTP.email == unique_email).one().attempts == OTP_POLICY.max_attempts
         # Exhausting the limit must lock out the right code too.
         assert check_otp(db, unique_email, code) == "locked"
