@@ -1,0 +1,4 @@
+# Load testing only. Kept out of requirements-dev.txt so CI does not install
+# Locust and its web stack on every run. See loadtest/README.md.
+-r requirements.txt
+locust==2.48.0
