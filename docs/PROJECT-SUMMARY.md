@@ -21,7 +21,7 @@
 
 ## 2. Technology stack
 
-**Backend:** Python 3.11, FastAPI, SQLAlchemy 2 (ORM), Pydantic v2 (validation), PostgreSQL 18, PyJWT (JWT), Passlib + bcrypt (hashing), uvicorn (ASGI server)
+**Backend:** Python 3.11, FastAPI, SQLAlchemy 2 (ORM), Pydantic v2 (validation), PostgreSQL 18, PyJWT (JWT), bcrypt (hashing), uvicorn (ASGI server)
 
 **Frontend:** Vanilla JavaScript (no framework), Chart.js, custom inline SVG icon sprite, CSS custom properties for theming — single `index.html`, served by FastAPI itself
 
@@ -194,7 +194,7 @@ Independent target per sport — kilometres for distance sports, **hours + minut
 4. **Password manager never prompted** — the Credential Management API needs a secure context and `file://` isn't one. Made FastAPI serve the frontend so the app has a real `http://localhost` origin (which also removed CORS entirely and made OAuth possible).
 5. **Chart growing infinitely** — `maintainAspectRatio: false` inside a height-less container created a resize feedback loop. Fixed with a fixed-height wrapper.
 6. **Zero-variance monotony inverted** — identical daily load gives SD 0, which my first version reported as "not enough variation" when it is in fact *maximum* monotony. Now capped and labelled correctly; also withheld when a week has fewer than 3 training days, since rest days dominate the spread.
-7. **passlib/bcrypt incompatibility** — passlib 1.7.4 reads `bcrypt.__about__`, removed in bcrypt 4.1; pinned `bcrypt==4.0.1`.
+7. **passlib/bcrypt incompatibility** — passlib 1.7.4 reads `bcrypt.__about__`, removed in bcrypt 4.1; first pinned to `bcrypt==4.0.1`, later fixed by dropping passlib and calling bcrypt directly.
 8. **`postgres://` URL scheme** — Render/Heroku hand out a scheme SQLAlchemy 2 rejects; normalised at startup.
 9. **Test fixture collision** — the isolation test shared one email fixture between both users, so the second registration would 409. Caught by review before it ever ran.
 10. **CI broken by a second `<script>`** — adding a pre-paint theme script broke the workflow's greedy regex; now selects the largest block.
