@@ -21,7 +21,7 @@
 
 ## 2. Technology stack
 
-**Backend:** Python 3.11, FastAPI, SQLAlchemy 2 (ORM), Pydantic v2 (validation), PostgreSQL 18, python-jose (JWT), Passlib + bcrypt (hashing), uvicorn (ASGI server)
+**Backend:** Python 3.11, FastAPI, SQLAlchemy 2 (ORM), Pydantic v2 (validation), PostgreSQL 18, PyJWT (JWT), Passlib + bcrypt (hashing), uvicorn (ASGI server)
 
 **Frontend:** Vanilla JavaScript (no framework), Chart.js, custom inline SVG icon sprite, CSS custom properties for theming — single `index.html`, served by FastAPI itself
 

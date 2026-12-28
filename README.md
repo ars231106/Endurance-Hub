@@ -30,7 +30,7 @@ An endurance training analytics platform for runners, cyclists and endurance ath
 | Database | PostgreSQL |
 | ORM | SQLAlchemy |
 | Validation | Pydantic v2 |
-| Auth | JWT (python-jose) + bcrypt (Passlib) |
+| Auth | JWT (PyJWT) + bcrypt (Passlib) |
 | Frontend | Vanilla JS + Chart.js |
 
 ## Architecture
