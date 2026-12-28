@@ -1,3 +1,5 @@
+import anyio
+from fastapi import Depends, HTTPException, status
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -56,7 +58,31 @@ engine = create_engine(DATABASE_URL, **engine_kwargs)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
-def get_db():
+# One slot per connection the pool can open. A request keeps its connection
+# between steps, while it needs a worker thread for the next one. If threads
+# queue for connections instead, the two wait on each other until timeout.
+_db_slots = anyio.Semaphore(settings.db_pool_size + settings.db_max_overflow)
+DB_WAIT_SECONDS = 10
+
+
+async def db_slot():
+    # async on purpose: it waits on the event loop, not in a worker thread.
+    try:
+        with anyio.fail_after(DB_WAIT_SECONDS):
+            await _db_slots.acquire()
+    except TimeoutError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The server is busy. Please try again in a moment.",
+            headers={"Retry-After": "5"},
+        ) from None
+    try:
+        yield
+    finally:
+        _db_slots.release()
+
+
+def get_db(_slot: None = Depends(db_slot)):
     # FastAPI dependency: opens a session, hands it to the endpoint,
     # and guarantees it is closed afterwards - even if the request fails.
     db = SessionLocal()
