@@ -7,7 +7,7 @@ auth_services.
 
 from typing import Optional, Protocol
 
-from jose import JWTError, jwt
+import jwt
 
 from app.config import settings
 
@@ -22,7 +22,7 @@ class TokenService(Protocol):
         ...
 
 
-class JoseTokenService:
+class PyJwtTokenService:
     def __init__(self, secret_key: str):
         self._secret_key = secret_key
 
@@ -34,9 +34,16 @@ class JoseTokenService:
         # own allows an attacker to set it to "none" and present an unsigned
         # token as valid.
         try:
-            return jwt.decode(token, self._secret_key, algorithms=[ALGORITHM])
-        except JWTError:
+            return jwt.decode(
+                token,
+                self._secret_key,
+                algorithms=[ALGORITHM],
+                # PyJWT refuses tokens issued "in the future", so a second of
+                # clock drift between two servers would reject a fresh login.
+                options={"verify_iat": False},
+            )
+        except jwt.PyJWTError:
             return None
 
 
-token_service: TokenService = JoseTokenService(settings.secret_key)
+token_service: TokenService = PyJwtTokenService(settings.secret_key)

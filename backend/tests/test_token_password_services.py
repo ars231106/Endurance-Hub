@@ -14,14 +14,14 @@ import pytest
 
 from app.clock import utcnow
 from app.services.security import PasslibHasher
-from app.services.token_service import JoseTokenService
+from app.services.token_service import PyJwtTokenService
 
 SECRET = "contract-test-secret-of-sufficient-length"
 
 
 @pytest.fixture
 def tokens():
-    return JoseTokenService(SECRET)
+    return PyJwtTokenService(SECRET)
 
 
 @pytest.fixture
@@ -63,9 +63,14 @@ def test_accepts_a_standard_token_from_elsewhere(tokens):
 
 def test_rejects_expired_foreign_and_malformed_tokens(tokens):
     assert tokens.decode(tokens.encode(_claims(minutes=-5))) is None
-    assert tokens.decode(JoseTokenService(SECRET + "x").encode(_claims())) is None
+    assert tokens.decode(PyJwtTokenService(SECRET + "x").encode(_claims())) is None
     assert tokens.decode("not-a-token") is None
     assert tokens.decode("") is None
+
+
+def test_accepts_a_token_from_a_server_whose_clock_runs_ahead(tokens):
+    claims = _claims() | {"iat": utcnow() + timedelta(seconds=30)}
+    assert tokens.decode(tokens.encode(claims)) is not None
 
 
 def test_rejects_an_unsigned_token(tokens):
