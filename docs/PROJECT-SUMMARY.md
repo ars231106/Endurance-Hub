@@ -77,8 +77,7 @@ Endurance-Hub/
     ├── conftest.py, tests/    test_auth.py, test_activities.py, test_analytics.py
     ├── pyproject.toml         pytest + ruff config
     ├── requirements.txt, requirements-dev.txt
-    ├── smoke_test.py          live-server end-to-end script
-    └── migrate_*.py           standalone migration scripts (superseded by Alembic)
+    └── smoke_test.py          live-server end-to-end script
 ```
 
 ---
