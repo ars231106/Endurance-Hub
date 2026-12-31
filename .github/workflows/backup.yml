@@ -5,8 +5,10 @@ name: Database backup
 # but "a daily dump you can restore" beats "no backups" by a wide margin,
 # and it costs nothing.
 #
-# Requires the repository secret DATABASE_URL (the Neon connection
-# string). Artifacts are private to the repository.
+# Requires two repository secrets: DATABASE_URL (Neon's direct connection
+# string) and BACKUP_PASSPHRASE. This repository is public, so any
+# signed-in GitHub user can download its artifacts: only an encrypted dump
+# may be uploaded. Losing the passphrase means losing every backup.
 
 on:
   schedule:
@@ -34,9 +36,16 @@ jobs:
       - name: Dump
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "DATABASE_URL secret is not set; cannot back up."
+            exit 1
+          fi
+          # Checked before dumping, so a missing passphrase can never lead
+          # to an unencrypted or trivially decryptable upload.
+          if [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then
+            echo "BACKUP_PASSPHRASE is missing or under 20 characters; refusing to back up."
             exit 1
           fi
           stamp=$(date -u +%Y%m%d-%H%M)
@@ -48,20 +57,32 @@ jobs:
           # A zero-byte dump is worse than none, because it looks like
           # success. Fail loudly instead.
           test -s "endurancehub-${stamp}.dump"
+          # On stdin, because arguments are visible in the process list.
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 \
+            "endurancehub-${stamp}.dump"
+          rm "endurancehub-${stamp}.dump"
 
       - name: Verify the dump is readable
         # A backup nobody has opened is a hope, not a backup. This does not
         # prove a full restore works, but it proves the file is not
-        # corrupt and pg_restore can parse its table of contents.
+        # corrupt and pg_restore can parse its table of contents. It reads
+        # the encrypted file, because that is the one a restore starts from.
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
-          for f in *.dump; do
+          set -o pipefail
+          for f in *.dump.gpg; do
             echo "--- $f ---"
-            pg_restore --list "$f" | head -20
+            printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --quiet \
+              --pinentry-mode loopback --passphrase-fd 0 --decrypt "$f" \
+              | pg_restore --list > contents.txt
+            head -20 contents.txt
           done
 
       - uses: actions/upload-artifact@v4
         with:
           name: db-backup
-          path: "*.dump"
+          path: "*.dump.gpg"
           retention-days: 30
           if-no-files-found: error

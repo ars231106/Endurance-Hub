@@ -95,7 +95,8 @@ asks what's missing.
       now the CI gate is convention, not enforcement
 - [ ] **Prometheus-format `/metrics`** — the current endpoint is custom
       JSON, which no standard scraper reads
-- [ ] `DATABASE_URL` as a GitHub secret, so the backup workflow can run
+- [ ] `DATABASE_URL` and `BACKUP_PASSPHRASE` as GitHub secrets, so the
+      backup workflow can run
 
 ## 6. Frontend
 
