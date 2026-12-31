@@ -4,7 +4,7 @@ What to do when something is wrong. Written to be followed at 2am by
 someone who did not write the code.
 
 **Live:** https://endurancehub-dyq3.onrender.com
-**Host:** Render (`srv-d9l11c37uimc738bcc70`, Oregon) · **DB:** Neon · **Cache:** Upstash
+**Host:** Render (`srv-d9l11c37uimc738bcc70`, Oregon) · **DB:** Neon · **Cache:** Render Key Value (`red-dcr4eeugekts738plhl0`)
 
 ---
 
@@ -51,17 +51,22 @@ Degraded behaviour: every endpoint 500s. The app is up but useless.
 
 | Lost | Effect |
 |---|---|
-| Token revocation | `/logout` returns `"immediate": false`; sessions die on expiry instead (30 min) |
+| Token revocation | `/logout` returns `"immediate": false`; sessions die on expiry instead: 30 min for access tokens, **30 days** for refresh tokens |
 | Distributed rate limiting | falls back to per-process counters — approximate across workers, still enforced |
 | Analytics cache | every request recomputes; slower, correct |
 | Idempotency keys | retries can duplicate an activity |
 
-Fix at leisure: Upstash console → is the database active? Render →
-`REDIS_URL` must start `rediss://` (two s's — Upstash requires TLS).
+Fix at leisure: Render → `endurancehub-cache` → is it available?
+`REDIS_URL` on the web service must be its **internal** URL
+(`redis://red-...:6379`); external access is switched off.
 
-A common mistake: Upstash's **TCP** copy button yields a whole
-`redis-cli --tls -u rediss://...` command. Only the URL goes in the
-variable.
+`Name or service not known` in the logs means the host is gone, not down.
+That is how the previous Upstash database was found to have been deleted.
+
+**The free plan keeps nothing on disk.** A restart forgets every
+revocation, including "log out all devices" and password resets, so a
+refresh token revoked that way works again until it expires (30 days).
+After a suspected account theft, rotate `SECRET_KEY` (§6) instead.
 
 ---
 
@@ -129,7 +134,8 @@ In order, fastest first:
 1. **Rotate `SECRET_KEY`** in Render — invalidates every JWT immediately;
    everyone is logged out.
 2. **Rotate `DATABASE_URL`** — Neon → Roles → reset password.
-3. **Rotate `REDIS_URL`** — Upstash → reset password.
+3. `REDIS_URL` holds no password: the cache is reachable only from inside
+   Render. If that changes, turn on its internal authentication.
 4. **Rotate `BREVO_API_KEY`**.
 5. Check GitHub → Actions → the gitleaks step in the Security job for
    what was committed, and when.

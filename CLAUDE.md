@@ -1,6 +1,6 @@
 # EnduranceHub — working notes
 
-Endurance training analytics. FastAPI + PostgreSQL (Neon) + Redis (Upstash),
+Endurance training analytics. FastAPI + PostgreSQL (Neon) + Redis (Render Key Value),
 React + TypeScript frontend (Vite) served by the same app, Docker on Render.
 
 **Live:** https://endurancehub-dyq3.onrender.com

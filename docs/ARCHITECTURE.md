@@ -26,9 +26,9 @@ includes what it costs, not only what it buys.
                    │           └─ static │
                    └───┬─────────────┬───┘
                        │             │
-            TLS        │             │  TLS
+            TLS        │             │  private network
           ┌────────────▼──┐      ┌───▼──────────┐
-          │ Neon Postgres │      │ Upstash Redis│
+          │ Neon Postgres │      │ Render Redis │
           │  (durable)    │      │  (ephemeral) │
           └───────────────┘      └──────────────┘
                                         │
@@ -419,7 +419,7 @@ Stated plainly, because knowing the gaps is the point of the document.
 | Server | gunicorn + uvicorn workers | Process supervision plus async handling |
 | ORM | SQLAlchemy 2 | Lets the same code target SQLite in tests and Postgres in production |
 | Database | PostgreSQL (Neon) | Fixed-shape relational data; Neon's free tier does not expire and wakes from idle |
-| Cache | Redis (Upstash) | Atomic counters and TTLs are exactly what rate limiting and denylists need |
+| Cache | Redis (Render Key Value) | Atomic counters and TTLs are exactly what rate limiting and denylists need |
 | Migrations | Alembic | Rename, drop, backfill and roll back — none of which `create_all` can do |
 | Frontend | React + TypeScript + Chart.js | Types and tests on the client; see §9 |
 | Container | Docker | One artefact, identical locally and in production |
