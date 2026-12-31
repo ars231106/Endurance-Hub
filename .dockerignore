@@ -3,6 +3,8 @@
 **/*.pyc
 **/.env
 **/test_*.db
+**/node_modules/
+**/dist/
 .git/
 .github/
 .dist/

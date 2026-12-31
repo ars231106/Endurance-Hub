@@ -1,4 +1,15 @@
 # Single image serving both the API and the frontend.
+
+# Node exists only in this stage, so neither it nor node_modules ships.
+FROM node:24.24.0-slim AS frontend
+WORKDIR /frontend
+# Dependencies first, for the same layer caching as below. `npm ci` installs
+# exactly the lockfile and fails if package.json disagrees with it.
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,7 +24,7 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 
 COPY backend/ backend/
-COPY frontend/ frontend/
+COPY --from=frontend /frontend/dist frontend/dist
 
 # Run as an unprivileged user. If the app is ever compromised, the attacker
 # lands as `app` rather than root, and cannot write to the application code

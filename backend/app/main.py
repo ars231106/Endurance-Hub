@@ -119,8 +119,8 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Timezone"],
     max_age=600,
 )
-# Compresses responses over 1 KB. The analytics payloads and the 168 KB
-# frontend are both very compressible, so this is close to free latency.
+# Compresses responses over 1 KB. The analytics payloads and the frontend
+# bundle are both very compressible, so this is close to free latency.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(RequestSizeLimitMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
@@ -237,14 +237,19 @@ def metrics_endpoint(authorization: str = Header(default="")):
 # save credentials and OAuth redirects are impossible. Served over HTTP the
 # app gets a proper origin, and frontend and API become same-origin - which
 # is also why CORS can stay empty.
-FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
+# This is the Vite build; `npm run build` in frontend/ creates it.
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
     @app.get("/", include_in_schema=False)
     def serve_frontend():
-        return FileResponse(FRONTEND_DIR / "index.html")
+        # Each build renames its scripts, so a cached copy of this page would
+        # ask for files the next deploy has deleted. no-cache still allows a 304.
+        return FileResponse(
+            FRONTEND_DIR / "index.html", headers={"Cache-Control": "no-cache"}
+        )
 
     @app.get("/.well-known/security.txt", include_in_schema=False)
     def security_txt():

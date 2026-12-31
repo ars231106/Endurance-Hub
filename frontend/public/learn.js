@@ -1,108 +1,3 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#0b0f14">
-<title>EnduranceHub — Study Guide</title>
-<style>
-  :root {
-    --bg:#0b0f14; --card:#151d26; --card2:#1c2733; --border:#263241;
-    --text:#eef3f8; --muted:#8b98a5; --accent:#ff6b35; --accent2:#4ecdc4; --code:#0e141b;
-  }
-  :root[data-theme="light"] {
-    --bg:#f4f6f9; --card:#fff; --card2:#eef2f7; --border:#dbe2ea;
-    --text:#16202b; --muted:#5c6874; --accent:#e05520; --accent2:#0e9384; --code:#f2f5f9;
-  }
-  @media (prefers-color-scheme: light) {
-    :root:not([data-theme="dark"]) {
-      --bg:#f4f6f9; --card:#fff; --card2:#eef2f7; --border:#dbe2ea;
-      --text:#16202b; --muted:#5c6874; --accent:#e05520; --accent2:#0e9384; --code:#f2f5f9;
-    }
-  }
-  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif;
-         line-height:1.65; font-size:16px; padding-bottom:60px; }
-
-  header { position:sticky; top:0; z-index:10; background:var(--bg); border-bottom:1px solid var(--border); padding:14px 16px; }
-  .htop { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  h1 { font-size:18px; font-weight:800; letter-spacing:-.3px; }
-  h1 span { color:var(--accent); }
-  .hbtn { background:var(--card); border:1px solid var(--border); color:var(--muted); font-size:12px;
-          padding:7px 12px; border-radius:20px; cursor:pointer; white-space:nowrap; }
-  .hbtn:active { transform:scale(.95); }
-  .bar { height:4px; background:var(--card2); border-radius:4px; margin-top:12px; overflow:hidden; }
-  .bar i { display:block; height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2));
-           width:0; transition:width .4s; }
-  .bar-lbl { font-size:11px; color:var(--muted); margin-top:6px; }
-
-  main { max-width:860px; margin:0 auto; padding:16px; }
-
-  .part { background:var(--card); border:1px solid var(--border); border-radius:14px; margin-bottom:12px; overflow:hidden; }
-  .part-head { display:flex; align-items:center; gap:12px; padding:16px; cursor:pointer; user-select:none; }
-  .part-num { width:30px; height:30px; border-radius:50%; background:var(--card2); color:var(--muted);
-              display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; flex-shrink:0; }
-  .part.done .part-num { background:var(--accent2); color:#04241f; }
-  .part-title { flex:1; font-size:15px; font-weight:600; }
-  .part-title small { display:block; font-weight:400; font-size:12px; color:var(--muted); margin-top:2px; }
-  .chev { color:var(--muted); font-size:13px; transition:transform .25s; }
-  .part.open .chev { transform:rotate(90deg); }
-  .part-body { display:none; padding:0 16px 16px; border-top:1px solid var(--border); }
-  .part.open .part-body { display:block; }
-
-  h3 { font-size:15px; margin:22px 0 8px; color:var(--accent); }
-  h4 { font-size:13.5px; margin:16px 0 6px; color:var(--accent2); }
-  p { margin:10px 0; }
-  ul,ol { margin:10px 0 10px 20px; }
-  li { margin:5px 0; }
-  b { font-weight:600; }
-  code { background:var(--code); padding:2px 6px; border-radius:5px; font-size:13px;
-         font-family:'Cascadia Code',Consolas,monospace; word-break:break-word; }
-  pre { background:var(--code); border:1px solid var(--border); border-radius:10px; padding:12px;
-        overflow-x:auto; margin:12px 0; }
-  pre code { background:none; padding:0; font-size:12.5px; line-height:1.6; white-space:pre; }
-  .file { font-size:11px; color:var(--muted); font-family:Consolas,monospace; margin:16px 0 -6px;
-          letter-spacing:.4px; }
-  .note { background:var(--card2); border-left:3px solid var(--accent); border-radius:0 8px 8px 0;
-          padding:10px 12px; margin:12px 0; font-size:14px; }
-  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:13.5px; }
-  th,td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--border); vertical-align:top; }
-  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
-
-  .q { background:var(--card2); border-radius:10px; padding:13px 14px; margin:10px 0; cursor:pointer; }
-  .q .qt { font-weight:600; font-size:14px; display:flex; gap:8px; }
-  .q .qt::before { content:"Q"; color:var(--accent); font-weight:800; }
-  .q .qa { display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);
-           font-size:14px; color:var(--muted); }
-  .q.show .qa { display:block; }
-  .q .tap { font-size:11px; color:var(--accent2); margin-top:8px; }
-  .q.show .tap { display:none; }
-
-  .mark { width:100%; margin-top:18px; padding:12px; border-radius:10px; border:1px solid var(--accent2);
-          background:transparent; color:var(--accent2); font-size:14px; font-weight:600; cursor:pointer; }
-  .part.done .mark { background:var(--accent2); color:#04241f; }
-  footer { text-align:center; color:var(--muted); font-size:12px; padding:24px 16px; }
-  footer a { color:var(--accent2); }
-</style>
-</head>
-<body>
-
-<header>
-  <div class="htop">
-    <h1>Endurance<span>Hub</span> · Study Guide</h1>
-    <button class="hbtn" onclick="cycleTheme()" id="theme-btn">Theme</button>
-  </div>
-  <div class="bar"><i id="bar"></i></div>
-  <div class="bar-lbl" id="bar-lbl">0 of 14 parts done</div>
-</header>
-
-<main id="parts"></main>
-
-<footer>
-  <a href="/">← Back to the app</a> · <a href="https://github.com/ars231106/Endurance-Hub">Source on GitHub</a>
-</footer>
-
-<script>
 const PARTS = [
 {
   n:1, title:"What your app actually is", sub:"client · server · database · HTTP",
@@ -222,7 +117,7 @@ def unhandled_exception_handler(request: Request, exc: Exception):
         content={"detail": "Something went wrong on the server. Check the API logs."})
 
 
-FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
@@ -1106,94 +1001,66 @@ HRmax = 208 − 0.7 × age                         # Tanaka</code></pre>
   ]
 },
 {
-  n:10, title:"The frontend", sub:"index.html — the JavaScript that matters",
+  n:10, title:"The frontend", sub:"React + TypeScript — the code that matters",
   body:`
-<p>One file: landing page, auth screens and dashboard, served by FastAPI. No framework — plain JavaScript.</p>
+<p>A React app in TypeScript: <code>landing/</code>, <code>auth/</code> and <code>dashboard/</code> hold the screens, <code>api/</code> talks to the backend, <code>lib/</code> holds the logic that needs no screen. Vite turns it into a few static files, which FastAPI serves.</p>
 
 <h3>Why FastAPI serves it</h3>
 <p>Opening it as <code>file://</code> gives the browser no real origin. That breaks the password manager (the Credential Management API needs a secure context) and makes OAuth impossible. Served from <code>http://localhost:8000</code> it's a proper origin, and frontend and API become same-origin so CORS disappears entirely.</p>
 
-<h3>One state object</h3>
-<pre><code>const state = {
-  me: null, activities: [], summary: null, weekly: [], records: null,
-  streak: null, thresholds: null, status: null,
-  filter: "all", scope: "all", sort: "date-desc", weeks: 8,
-  editingId: null, goals: loadGoals(),
-};</code></pre>
-<p>Every render function reads from here and nowhere else. One refresh reloads everything, so no widget can disagree with another. That's the discipline a framework would normally enforce for you.</p>
+<h3>One set of data</h3>
+<p>The dashboard keeps everything the server sent in one piece of state and passes it down to each card. One refresh replaces all of it, so no widget can disagree with another. React redraws whatever depends on what changed.</p>
 
 <h3>The fetch wrapper — the most reused function</h3>
-<pre><code>const API = location.protocol.startsWith("http") ? "" : "http://localhost:8000";
+<pre><code>export async function request&lt;T>(method, path: string, body?: object, retried = false): Promise&lt;T> {
+  const headers: Record&lt;string, string> = { "Content-Type": "application/json" };
+  const token = accessToken();
+  if (token) headers.Authorization = \`Bearer \${token}\`;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone) headers["X-Timezone"] = zone;
 
-async function api(method, path, body) {
-  const headers = { "Content-Type": "application/json" };
-  const token = localStorage.getItem("token");
-  if (token) headers["Authorization"] = "Bearer " + token;
+  const resp = await fetch(path, { method, headers, body: body && JSON.stringify(body) });
 
-  const resp = await fetch(API + path, {
-    method, headers,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-
-  if (resp.status === 401 && !["/login", "/verify-email"].includes(path)) {
-    logout();
-    throw new Error("Session expired - please log in again");
+  if (resp.status === 401 && !NO_REFRESH.includes(path)) {
+    if (!retried && (await refreshSession())) return request&lt;T>(method, path, body, true);
+    clearTokens();
+    onSessionExpired();
+    throw new ApiError("Session expired - please log in again", 401);
   }
-  if (resp.status === 204) return null;
-
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    const detail = typeof data.detail === "string" ? data.detail : "Request failed (" + resp.status + ")";
-    const err = new Error(detail);
-    err.status = resp.status;
-    throw err;
-  }
-  return data;
+  if (resp.status === 204) return undefined as T;
+  ...
 }</code></pre>
 <h4>Every line earns its place</h4>
 <ul>
-<li><b>Empty API base when served over http</b> — same-origin, so no CORS at all. The localhost fallback only matters if you open the file directly.</li>
+<li><b>Relative paths</b> — the page and the API share an origin, so no CORS at all.</li>
 <li><b>Token attached in one place.</b> Twenty-plus call sites, one place that knows about auth.</li>
-<li><b>401 → logout</b>, except on login itself, where a 401 means "wrong password" and shouldn't log you out of a session you don't have.</li>
-<li><b>204 returns null</b> before parsing — a 204 has no body, and <code>resp.json()</code> on an empty body throws.</li>
-<li><b>err.status is attached</b> so callers can branch. That's how a 403 at login switches to the OTP screen instead of showing an error.</li>
+<li><b>The time zone goes along</b> because the server runs in UTC and needs to know which day "today" is for you.</li>
+<li><b>401 → refresh once, then logout</b>, except on login itself, where a 401 means "wrong password". Requests that expire together share one refresh, because each refresh cancels the previous token.</li>
+<li><b>204 returns early</b> — it has no body, and <code>resp.json()</code> on an empty body throws.</li>
+<li><b>ApiError carries the status</b> so callers can branch. That's how a 403 at login switches to the OTP screen instead of showing an error.</li>
 </ul>
 
 <h3>The 403 branch</h3>
-<pre><code>try {
-  const tok = await api("POST", "/login", { email, password });
-  localStorage.setItem("token", tok.access_token);
-  await rememberIfWanted(email, password);
-  enterApp();
-} catch (e) {
-  if (e.status === 403) { showOtpStep(email); resendOtp(true); }
-  else $("auth-error").textContent = e.message;
-}</code></pre>
 <p>The backend's deliberate choice of 403 for "unverified" pays off here: the frontend can tell "wrong password" from "right password, unverified account" and behave differently.</p>
 
-<h3>Rendering — one refresh, then draw</h3>
-<pre><code>async function refreshAll() {
-  const [summary, weekly, records, streak, activities, status, thresholds] =
-    await Promise.all([
-      api("GET", "/analytics/summary"),
-      api("GET", "/analytics/weekly?weeks=" + state.weeks),
-      api("GET", "/analytics/records"),
-      api("GET", "/analytics/streak"),
-      api("GET", "/activities?limit=200"),
-      api("GET", "/analytics/load-metrics"),
-      api("GET", "/analytics/thresholds"),
-    ]);
-  Object.assign(state, { summary, weekly, records, streak, activities, status, thresholds });
-  renderProfile(); renderGoals(); renderFeed(); renderChart(); ...
+<h3>Loading — one refresh, then draw</h3>
+<pre><code>export async function getDashboard(weeks: number): Promise&lt;DashboardData> {
+  const [summary, weekly, records, streak, activities, status, thresholds] = await Promise.all([
+    request&lt;Summary>("GET", "/analytics/summary"),
+    getWeekly(weeks),
+    request&lt;Records>("GET", "/analytics/records"),
+    ...
+  ]);
+  return { summary, weekly, records, streak, activities, status, thresholds };
 }</code></pre>
 <p><code>Promise.all</code> fires all seven requests <b>at once</b> rather than one after another. Seven sequential round trips would be seven times slower; in parallel the whole refresh costs about as long as the slowest one.</p>
 
 <h3>Filtering happens in the browser</h3>
-<pre><code>function visibleActivities() {
-  const list = state.activities.filter(a => {
-    if (state.filter !== "all" && meta(a.activity_type).cat !== state.filter) return false;
-    if (state.scope === "week"  && a.date &lt; mondayKey) return false;
-    if (state.scope === "notes" && !a.notes) return false;
+<pre><code>function visibleActivities(all, filter, scope, sort) {
+  const list = all.filter(a => {
+    if (filter !== "all" && meta(a.activity_type).cat !== filter) return false;
+    if (scope === "week"  && a.date &lt; mondayKey) return false;
+    if (scope === "notes" && !a.notes) return false;
     return true;
   });
   const sorters = {
@@ -1201,19 +1068,14 @@ async function api(method, path, body) {
     "dist-desc": (a, b) => (b.distance_km || 0) - (a.distance_km || 0),
     "load-desc": (a, b) => (b.duration_min * b.rpe) - (a.duration_min * a.rpe),
   };
-  return list.sort(sorters[state.sort]);
+  return list.sort(sorters[sort]);
 }</code></pre>
 <p>200 activities are already in memory, so filtering and sorting is instant with no server round trip. <code>|| b.id - a.id</code> is a tie-breaker: <code>localeCompare</code> returns 0 for equal dates, which is falsy, so the second comparison runs.</p>
 <p><code>(b.distance_km || 0)</code> guards against gym sessions, where subtracting null would give NaN and scramble the sort.</p>
 
-<h3>Escaping user text — the XSS guard</h3>
-<pre><code>function escapeHtml(s) {
-  return String(s).replace(/[&amp;&lt;>"']/g, c =>
-    ({ "&amp;":"&amp;amp;", "&lt;":"&amp;lt;", ">":"&amp;gt;", '"':"&amp;quot;", "'":"&amp;#39;" }[c]));
-}
-
-\${a.notes ? \`&lt;div class="ac-desc">\${escapeHtml(a.notes)}&lt;/div>\` : ""}</code></pre>
-<div class="note">Notes are user-typed and inserted with <code>innerHTML</code>. Without escaping, a note containing <code>&lt;script>…&lt;/script></code> would <b>execute</b> — that's cross-site scripting, and it could read your token straight out of localStorage. Escaping turns the tags into harmless text.</div>
+<h3>User text — the XSS guard</h3>
+<pre><code>{a.notes && &lt;div className="ac-desc">{a.notes}&lt;/div>}</code></pre>
+<div class="note">React inserts values as text, never as markup, so a note containing <code>&lt;script>…&lt;/script></code> is only ever shown. If one did <b>execute</b> — cross-site scripting — it could read your token straight out of localStorage. The Content-Security-Policy is the second guard: the browser refuses any script that isn't a file from this site.</div>
 
 <h3>Remember me — where the password goes</h3>
 <pre><code>async function rememberIfWanted(email, password, name) {
@@ -1276,7 +1138,7 @@ async function api(method, path, body) {
    ["Why does the api() wrapper return early on 204?","A 204 has no body, and calling resp.json() on an empty body throws."],
    ["Why attach err.status to the thrown error?","So callers can branch on it — that's how a 403 at login switches to the OTP screen rather than showing an error."],
    ["What does Promise.all buy you?","Seven requests fire at once instead of sequentially, so a refresh costs about as long as the slowest one rather than the sum."],
-   ["What would happen without escapeHtml on notes?","A note containing a script tag would execute — cross-site scripting, able to read the token out of localStorage."],
+   ["What would happen if notes were inserted as HTML?","A note containing a script tag would execute — cross-site scripting, able to read the token out of localStorage."],
    ["Why is the password not stored in localStorage?","Any JavaScript on the page can read localStorage. The OS keychain only releases the password to a matching form on a matching origin."],
    ["Why does the theme script live in <head>?","It must run before the first paint, otherwise a light-mode user sees a flash of the dark theme."]
   ]
@@ -1527,17 +1389,12 @@ concurrency:
 <p><code>TEST_DATABASE_URL</code> is the hook <code>conftest.py</code> reads, which is why the same suite can run on either database with no code change.</p>
 
 <div class="file">the frontend job</div>
-<pre><code>- name: Syntax-check the app script
-  run: |
-    python3 - &lt;&lt;'PY'
-    import re, pathlib
-    html = pathlib.Path("frontend/index.html").read_text(encoding="utf-8")
-    script = max(re.findall(r"&lt;script>(.*?)&lt;/script>", html, re.S), key=len)
-    pathlib.Path("/tmp/app.js").write_text(script)
-    PY
-    node --check /tmp/app.js</code></pre>
-<p>Extracts the largest script block and syntax-checks it with Node. Two more steps verify every icon reference resolves to a defined symbol, and that there are no duplicate element IDs or inline handlers pointing at functions that don't exist.</p>
-<div class="note">This job caught a real bug: adding a second <code>&lt;script></code> (the pre-paint theme setter) broke a regex that assumed one block. Hence <code>max(..., key=len)</code> — take the largest, which is the app.</div>
+<pre><code>- run: npm ci
+- run: npm run typecheck
+- run: npm run lint
+- run: npm test
+- run: npm run build</code></pre>
+<p><code>npm ci</code> installs exactly what the lockfile records. The tests drive the real screens against a fake server: signing up, resetting a password, logging and editing sessions.</p>
 
 <div class="file">the Docker job</div>
 <pre><code>- run: docker build -t endurancehub:ci .
@@ -1557,7 +1414,7 @@ concurrency:
 <tr><td>Lint (ruff)</td><td>unused imports, undefined names</td></tr>
 <tr><td>Tests (SQLite)</td><td>logic bugs, fast feedback</td></tr>
 <tr><td>Tests (PostgreSQL 16)</td><td>dialect-specific bugs SQLite hides</td></tr>
-<tr><td>Frontend checks</td><td>syntax, broken icon refs, duplicate IDs, orphaned handlers</td></tr>
+<tr><td>Frontend checks</td><td>type errors, lint, broken screens and flows, failed builds</td></tr>
 <tr><td>Docker</td><td>image builds, container starts, /health answers</td></tr></table>`,
   qs:[
    ["Why run the tests on both SQLite and PostgreSQL?","SQLite is fast for feedback but behaves differently. Production is Postgres, so dialect bugs would otherwise surface only after deploying."],
@@ -1722,7 +1579,7 @@ const done = JSON.parse(localStorage.getItem("eh-progress") || "[]");
 
 root.innerHTML = PARTS.map(p => `
   <section class="part ${done.includes(p.n) ? "done" : ""}" id="p${p.n}">
-    <div class="part-head" onclick="togglePart(${p.n})">
+    <div class="part-head" data-part="${p.n}">
       <div class="part-num">${done.includes(p.n) ? "✓" : p.n}</div>
       <div class="part-title">${p.title}<small>${p.sub}</small></div>
       <div class="chev">▶</div>
@@ -1731,16 +1588,25 @@ root.innerHTML = PARTS.map(p => `
       ${p.body}
       <h3>Test yourself</h3>
       ${p.qs.map(q => `
-        <div class="q" onclick="this.classList.toggle('show')">
+        <div class="q">
           <div class="qt">${q[0]}</div>
           <div class="qa">${q[1]}</div>
           <div class="tap">tap to reveal</div>
         </div>`).join("")}
-      <button class="mark" onclick="event.stopPropagation(); toggleDone(${p.n})">
+      <button class="mark" data-done="${p.n}">
         ${done.includes(p.n) ? "Done ✓" : "Mark as understood"}
       </button>
     </div>
   </section>`).join("");
+
+// One listener for the whole page: the CSP blocks onclick attributes.
+root.addEventListener("click", e => {
+  const mark = e.target.closest(".mark");
+  if (mark) return toggleDone(+mark.dataset.done);
+  const head = e.target.closest(".part-head");
+  if (head) return togglePart(+head.dataset.part);
+  e.target.closest(".q")?.classList.toggle("show");
+});
 
 function togglePart(n) {
   const el = document.getElementById("p" + n);
@@ -1776,6 +1642,4 @@ function applyTheme(mode) {
     mode === "system" ? "Auto" : mode === "light" ? "Light" : "Dark";
 }
 applyTheme(localStorage.getItem("theme") || "system");
-</script>
-</body>
-</html>
+document.getElementById("theme-btn").addEventListener("click", cycleTheme);
