@@ -1,6 +1,7 @@
 """The API's contract with its clients: versioning, idempotency,
 concurrency, pagination, error shape, and data portability."""
 import uuid
+from types import SimpleNamespace
 
 import pytest
 
@@ -231,6 +232,16 @@ class TestDataExport:
 
 class TestMetricsProtection:
     def test_metrics_open_when_no_token_configured(self, client):
-        # The test environment sets no METRICS_TOKEN, so it stays open -
-        # the production deployment sets one.
         assert client.get("/metrics").status_code == 200
+
+    @pytest.mark.parametrize("token, sent, status", [
+        (None, "", 404), (None, "Bearer None", 404), ("s3cret", "Bearer s3cret", 200),
+        ("s3cret", "Bearer wrong", 404), ("s3cret", "Bearer \xe9", 404),
+    ])
+    def test_metrics_are_closed_in_production(self, client, monkeypatch, token, sent, status):
+        from app import main
+
+        production = SimpleNamespace(is_production=True, metrics_token=token)
+        monkeypatch.setattr(main, "settings", production)
+        resp = client.get("/metrics", headers={"Authorization": sent.encode("latin-1")})
+        assert resp.status_code == status

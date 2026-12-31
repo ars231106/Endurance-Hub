@@ -4,7 +4,8 @@ Only BcryptHasher knows which library is in use, so replacing it touches
 one class and no endpoint.
 """
 
-from typing import Protocol
+from functools import lru_cache
+from typing import Optional, Protocol
 
 import bcrypt
 
@@ -33,6 +34,21 @@ class BcryptHasher:
 
 
 password_hasher: PasswordHasher = BcryptHasher()
+
+
+@lru_cache(maxsize=1)
+def _nobodys_hash() -> str:
+    return password_hasher.hash("no account has this password")
+
+
+def check_password(password: str, stored_hash: Optional[str]) -> bool:
+    """verify_password, for an account that may not exist.
+
+    A missing account costs the same work as a wrong password. Answering at
+    once told anyone with a stopwatch which emails are registered.
+    """
+    matches = password_hasher.verify(password, stored_hash or _nobodys_hash())
+    return matches and stored_hash is not None
 
 
 def hash_password(password: str) -> str:

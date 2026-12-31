@@ -3,7 +3,7 @@ import type { Activity, User } from "../api/types";
 import { daysAgo } from "../lib/dates";
 
 export interface Call { method: string; path: string; body: unknown; headers: Record<string, string> }
-type Reply = { status: number; body?: unknown };
+export type Reply = { status: number; body?: unknown };
 type Route = (call: Call) => Reply | Promise<Reply>;
 
 export const ok = (body: unknown = {}): Reply => ({ status: 200, body });
@@ -46,7 +46,11 @@ export function fakeApi(overrides: Record<string, Route> = {}, activities: Activ
       monotony_status: "healthy variation", strain: 360, history_days: 40, daily_load: Array(28).fill(10),
     }),
     "GET /analytics/thresholds": () => ok({}),
-    "GET /activities": () => ok(activities),
+    "GET /activities": ({ path }) => {
+      const query = new URLSearchParams(path.split("?")[1]);
+      const from = Number(query.get("offset"));
+      return ok(activities.slice(from, from + Number(query.get("limit"))));
+    },
     "POST /activities": ({ body }) => {
       const created = { ...(body as Activity), id: activities.length + 100 };
       activities.push(created);

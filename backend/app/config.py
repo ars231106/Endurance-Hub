@@ -69,7 +69,13 @@ class Settings:
     # --- environment -----------------------------------------------------
     environment: str = field(default_factory=lambda: _env("ENVIRONMENT", "development").lower())
     service_name: str = "endurancehub"
-    version: str = field(default_factory=lambda: _env("GIT_COMMIT", "dev")[:7] or "dev")
+    # Render sets its own variable at run time and never passes the build
+    # argument, so without it every deploy reported itself as "dev".
+    version: str = field(
+        default_factory=lambda: (_env("RENDER_GIT_COMMIT") or _env("GIT_COMMIT") or "dev")[:7]
+    )
+    # Render sets this on every service it runs.
+    behind_render: bool = field(default_factory=lambda: _env_bool("RENDER", False))
 
     # --- security --------------------------------------------------------
     secret_key: str = field(default_factory=lambda: _env("SECRET_KEY", INSECURE_SECRET))
@@ -100,9 +106,8 @@ class Settings:
 
     # --- observability ---------------------------------------------------
     sentry_dsn: Optional[str] = field(default_factory=lambda: _env("SENTRY_DSN") or None)
-    # Guards /metrics. Unset leaves the endpoint open, which is fine in
-    # development; production must set it in the Render dashboard. Not
-    # enforced at boot - exposed counters are not worth an outage.
+    # Guards /metrics. Unset leaves the endpoint open in development and
+    # closed in production, so forgetting it cannot expose anything.
     metrics_token: Optional[str] = field(default_factory=lambda: _env("METRICS_TOKEN") or None)
     log_level: str = field(default_factory=lambda: _env("LOG_LEVEL", "INFO").upper())
     # JSON logs are machine-readable for log aggregators; plain text is

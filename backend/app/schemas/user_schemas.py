@@ -4,6 +4,9 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.clock import utcnow
+from app.schemas.base import RequestModel
+
 # Each rule is a pattern plus the wording used in the error message, so the
 # API can tell the user exactly what's missing instead of a vague "invalid
 # password". The frontend shows the same list as a live checklist.
@@ -42,7 +45,7 @@ def check_password_strength(value: str) -> str:
     return value
 
 
-class UserCreate(BaseModel):
+class UserCreate(RequestModel):
     name: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=3, max_length=255)
     password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=128)
@@ -52,13 +55,25 @@ class UserCreate(BaseModel):
     def password_is_strong(cls, value: str) -> str:
         return check_password_strength(value)
 
+    @field_validator("name")
+    @classmethod
+    def name_is_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Enter your name")
+        return value.strip()
+
     @field_validator("email")
     @classmethod
-    def lowercase_email(cls, value: str) -> str:
-        return normalize_email(value)
+    def email_can_receive_mail(cls, value: str) -> str:
+        # Only the shape. Whether it works is what the emailed code proves,
+        # and an address like "sam" can never receive one.
+        value = normalize_email(value)
+        if not re.fullmatch(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+", value):
+            raise ValueError("Enter a valid email address")
+        return value
 
 
-class UserLogin(BaseModel):
+class UserLogin(RequestModel):
     email: str
     password: str
 
@@ -68,12 +83,19 @@ class UserLogin(BaseModel):
         return normalize_email(value)
 
 
-class ProfileUpdate(BaseModel):
+class ProfileUpdate(RequestModel):
     # Ranges are deliberately wide but physiologically sane, so a typo
     # like a resting HR of 400 is rejected before it skews any maths.
     birth_year: Optional[int] = Field(default=None, ge=1900, le=2100)
     resting_hr: Optional[int] = Field(default=None, ge=25, le=120)
     max_hr: Optional[int] = Field(default=None, ge=100, le=230)
+
+    @field_validator("birth_year")
+    @classmethod
+    def already_born(cls, value: Optional[int]) -> Optional[int]:
+        if value is not None and value > utcnow().year:
+            raise ValueError("The birth year is in the future")
+        return value
 
 
 class UserOut(BaseModel):
@@ -104,17 +126,17 @@ class Token(BaseModel):
     expires_in: Optional[int] = None
 
 
-class RefreshRequest(BaseModel):
+class RefreshRequest(RequestModel):
     refresh_token: str
 
 
-class LogoutRequest(BaseModel):
+class LogoutRequest(RequestModel):
     # Optional: a client that only holds an access token can still log out,
     # it just leaves its refresh token to expire on its own.
     refresh_token: Optional[str] = None
 
 
-class PasswordResetRequest(BaseModel):
+class PasswordResetRequest(RequestModel):
     email: str = Field(min_length=3, max_length=255)
 
     @field_validator("email")
@@ -123,7 +145,7 @@ class PasswordResetRequest(BaseModel):
         return normalize_email(value)
 
 
-class PasswordResetConfirm(BaseModel):
+class PasswordResetConfirm(RequestModel):
     token: str = Field(min_length=16, max_length=512)
     new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=128)
 
@@ -133,7 +155,7 @@ class PasswordResetConfirm(BaseModel):
         return check_password_strength(value)
 
 
-class PasswordChange(BaseModel):
+class PasswordChange(RequestModel):
     # Current password required even though the caller is authenticated:
     # a stolen access token must not be enough to seize an account.
     current_password: str
@@ -145,7 +167,7 @@ class PasswordChange(BaseModel):
         return check_password_strength(value)
 
 
-class OTPVerify(BaseModel):
+class OTPVerify(RequestModel):
     email: str
 
     @field_validator("email")
@@ -157,7 +179,7 @@ class OTPVerify(BaseModel):
     code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 
-class OTPResend(BaseModel):
+class OTPResend(RequestModel):
     email: str
 
     @field_validator("email")
@@ -166,7 +188,7 @@ class OTPResend(BaseModel):
         return normalize_email(value)
 
 
-class AccountDelete(BaseModel):
+class AccountDelete(RequestModel):
     # Deleting an account requires re-entering the password, so a stolen
     # (still-valid) token alone can't destroy someone's data.
     password: str

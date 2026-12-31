@@ -148,7 +148,7 @@ Assume anything that reached GitHub is public and rotate it.
 Rate limits are already enforced per IP and per account (see
 `app/services/rate_limit.py`). If something is still getting through:
 
-- `/metrics` (needs `METRICS_TOKEN`) shows request totals and error rates
+- `/metrics` (answers 404 until `METRICS_TOKEN` is set) shows request totals and error rates
 - Render logs are structured JSON — filter on `ip` to find the source
 - Tighten the relevant bucket in `LIMITS` and deploy; it takes effect at
   the next boot

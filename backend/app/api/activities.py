@@ -26,16 +26,22 @@ from app.services import idempotency, rate_limit
 router = APIRouter(prefix="/activities", tags=["activities"])
 
 MAX_PAGE = 200
+# Larger numbers do not fit the column, and the database raises on them.
+MAX_ID = 2**31 - 1
+MAX_OFFSET = 1_000_000
 
 
-def get_owned_activity(activity_id: int, db: Session, user: User) -> Activity:
+def get_owned_activity(
+    activity_id: int, db: Session, user: User, for_update: bool = False
+) -> Activity:
     # Filtering by BOTH id and user_id means users can never touch each
     # other's activities - a wrong owner looks identical to "not found".
-    activity = (
-        db.query(Activity)
-        .filter(Activity.id == activity_id, Activity.user_id == user.id)
-        .first()
-    )
+    query = db.query(Activity).filter(Activity.id == activity_id, Activity.user_id == user.id)
+    if for_update:
+        # Held until commit. Without it two edits could both pass the
+        # If-Match check before either had written.
+        query = query.with_for_update()
+    activity = query.first() if 0 < activity_id <= MAX_ID else None
     if activity is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -64,7 +70,10 @@ def _decode_cursor(cursor: str):
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
         day, raw_id = base64.urlsafe_b64decode(padded).decode().split("|")
-        return date_type.fromisoformat(day), int(raw_id)
+        last_id = int(raw_id)
+        if not 0 < last_id <= MAX_ID:
+            raise ValueError("id out of range")
+        return date_type.fromisoformat(day), last_id
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid cursor") from None
 
@@ -84,8 +93,10 @@ def create_activity(
     # A retry of a request whose response never arrived must not create a
     # second session. Returns the original response instead of repeating
     # the write.
-    if idempotency.valid(idempotency_key):
-        cached = idempotency.lookup(current_user.id, idempotency_key, "POST /activities")
+    protected = idempotency.valid(idempotency_key)
+    sent = payload.model_dump(mode="json")
+    if protected:
+        cached = idempotency.begin(current_user.id, idempotency_key, "POST /activities", sent)
         if cached is not None:
             response.status_code = cached["status"]
             response.headers["Idempotent-Replay"] = "true"
@@ -104,15 +115,20 @@ def create_activity(
         notes=payload.notes,
     )
     db.add(activity)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        if protected:
+            idempotency.release(current_user.id, idempotency_key, "POST /activities")
+        raise
     db.refresh(activity)
     # Every cached analytics response for this user is now stale.
     invalidate_user_cache(current_user.id)
 
     body = ActivityOut.model_validate(activity).model_dump()
-    if idempotency.valid(idempotency_key):
+    if protected:
         idempotency.remember(
-            current_user.id, idempotency_key, "POST /activities", 201, body
+            current_user.id, idempotency_key, "POST /activities", sent, 201, body
         )
     response.headers["ETag"] = _etag(activity)
     return body
@@ -180,7 +196,7 @@ def list_activities(
     query = query.order_by(Activity.date.desc(), Activity.id.desc())
 
     if not cursor:
-        query = query.offset(max(0, offset))
+        query = query.offset(max(0, min(offset, MAX_OFFSET)))
 
     rows = query.limit(limit).all()
 
@@ -212,7 +228,7 @@ def update_activity(
     current_user: User = Depends(get_current_user),
     if_match: Optional[str] = Header(default=None, alias="If-Match"),
 ):
-    activity = get_owned_activity(activity_id, db, current_user)
+    activity = get_owned_activity(activity_id, db, current_user, for_update=True)
 
     # Optimistic concurrency. Two devices editing the same session would
     # otherwise silently last-write-wins; with If-Match the second one is
@@ -255,7 +271,7 @@ def delete_activity(
     current_user: User = Depends(get_current_user),
     if_match: Optional[str] = Header(default=None, alias="If-Match"),
 ):
-    activity = get_owned_activity(activity_id, db, current_user)
+    activity = get_owned_activity(activity_id, db, current_user, for_update=True)
 
     if if_match is not None and if_match.strip() != "*":
         if if_match.strip() != _etag(activity):

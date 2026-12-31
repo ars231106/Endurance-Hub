@@ -17,6 +17,7 @@ import json
 import logging
 import threading
 import time
+import uuid
 from typing import Any, Optional
 
 from app.config import settings
@@ -112,22 +113,70 @@ def cache_set(key: str, value: Any, ttl_seconds: int) -> None:
         _drop_client()
 
 
-def cache_delete_prefix(prefix: str) -> None:
-    """Invalidates every key under a prefix.
+# --- generations ----------------------------------------------------------
+# A group of keys is invalidated by changing a name they all contain, not by
+# finding and deleting them. Finding them meant a SCAN of every user's keys on
+# each write. Deleting also lost a race: a request that had read the database
+# just before the write stored its old answer just after the delete.
 
-    Uses SCAN rather than KEYS: KEYS blocks the whole Redis server while
-    it walks the keyspace, which is fine with ten keys and catastrophic
-    with ten million.
-    """
+GENERATION_SECONDS = 24 * 3600
+
+
+def generation(group: str) -> Optional[str]:
+    """The name to put in this group's keys, or None without Redis."""
+    client = get_client()
+    if client is None:
+        return None
+    key = f"gen:{group}"
+    try:
+        # NX with GET: returns the name already there, or stores ours. Random
+        # rather than counted, so an evicted name never comes round again.
+        fresh = uuid.uuid4().hex[:12]
+        return client.set(key, fresh, ex=GENERATION_SECONDS, nx=True, get=True) or fresh
+    except Exception as exc:  # noqa: BLE001
+        log.warning("cache generation read failed for %s: %s", group, exc)
+        _drop_client()
+        return None
+
+
+def new_generation(group: str) -> None:
+    """Makes every key stored under this group's current name unreachable."""
     client = get_client()
     if client is None:
         return
     try:
-        for key in client.scan_iter(match=f"{prefix}*", count=200):
-            client.delete(key)
+        client.set(f"gen:{group}", uuid.uuid4().hex[:12], ex=GENERATION_SECONDS)
     except Exception as exc:  # noqa: BLE001
-        log.warning("cache invalidation failed for %s: %s", prefix, exc)
+        log.warning("cache invalidation failed for %s: %s", group, exc)
         _drop_client()
+
+
+def claim(key: str, value: Any, ttl_seconds: int) -> bool:
+    """Stores a value only if the key is free. False means someone has it.
+
+    True without Redis: the caller's work must go ahead unprotected.
+    """
+    client = get_client()
+    if client is None:
+        return True
+    try:
+        return bool(client.set(key, json.dumps(value, default=str), ex=ttl_seconds, nx=True))
+    except Exception as exc:  # noqa: BLE001
+        log.warning("cache claim failed for %s: %s", key, exc)
+        _drop_client()
+        return True
+
+
+def cache_delete(key: str) -> None:
+    client = get_client()
+    if client is None:
+        return
+    try:
+        client.delete(key)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("cache delete failed for %s: %s", key, exc)
+        _drop_client()
+
 
 
 # --- set membership, used by the token denylist ---------------------------
@@ -161,21 +210,21 @@ def exists(key: str) -> bool:
 # --- atomic counter, used by the rate limiter -----------------------------
 
 def incr_with_ttl(key: str, window_seconds: int) -> Optional[int]:
-    """Increments a counter and sets its expiry in one round trip.
+    """Increments a counter that expires one window after its FIRST hit.
 
-    Returns the new count, or None when Redis is unavailable so the
-    caller can fall back. The pipeline matters: INCR then EXPIRE as two
-    separate calls can lose the expiry if the process dies between them,
-    leaving a counter that never resets and locks the user out forever.
+    Returns the new count, or None when Redis is unavailable so the caller
+    can fall back. The expiry is set only when the counter is created:
+    renewing it on every hit meant a client that kept trying was never let
+    back in. One transaction, so a counter can never exist without one.
     """
     client = get_client()
     if client is None:
         return None
     try:
         pipe = client.pipeline()
+        pipe.set(key, 0, ex=window_seconds, nx=True)
         pipe.incr(key)
-        pipe.expire(key, window_seconds)
-        count, _ = pipe.execute()
+        _, count = pipe.execute()
         return int(count)
     except Exception as exc:  # noqa: BLE001
         log.warning("rate limit counter failed: %s", exc)

@@ -67,9 +67,18 @@ function ActivityCard({ activity: a, me, position, onEdit, onDelete, onMenu }: C
   );
 }
 
-interface FeedProps extends ActivityActions { activities: Activity[]; loaded: boolean; me: User; onLog: () => void }
+interface FeedProps extends ActivityActions {
+  activities: Activity[];
+  // Every session on the server, of which `activities` may be only the newest.
+  total: number;
+  loaded: boolean;
+  me: User;
+  onLog: () => void;
+  onLoadOlder: () => Promise<void>;
+}
 
-export function Feed({ activities, loaded, me, onLog, ...actions }: FeedProps) {
+export function Feed({ activities, total, loaded, me, onLog, onLoadOlder, ...actions }: FeedProps) {
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [scope, setScope] = useState<Scope>("all");
   const [sort, setSort] = useState<Sort>("date-desc");
@@ -78,7 +87,7 @@ export function Feed({ activities, loaded, me, onLog, ...actions }: FeedProps) {
     <section className="sec" id="feed-top">
       <div className="sec-head">
         <h2>Activity feed</h2>
-        <span className="sub">{activities.length > 0 && `Showing ${shown.length} of ${activities.length} sessions`}</span>
+        <span className="sub">{activities.length > 0 && `Showing ${shown.length} of ${Math.max(total, activities.length)} sessions`}</span>
       </div>
 
       <div className="filter-bar">
@@ -116,6 +125,14 @@ export function Feed({ activities, loaded, me, onLog, ...actions }: FeedProps) {
           </div>
         )}
       </div>
+      {total > activities.length && (
+        <div style={{ textAlign: "center", marginTop: 18 }}>
+          <button className="btn-ghost" disabled={loadingOlder}
+            onClick={() => { setLoadingOlder(true); void onLoadOlder().finally(() => setLoadingOlder(false)); }}>
+            {loadingOlder ? "Loading…" : `Load older sessions (${total - activities.length} more)`}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

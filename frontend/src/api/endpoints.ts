@@ -23,13 +23,19 @@ export const scheduleDeletion = (password: string) =>
   request<User>("POST", "/me/delete", { password });
 export const cancelDeletion = () => request<User>("POST", "/me/cancel-deletion");
 
-export const createActivity = (body: ActivityInput) =>
-  request<Activity>("POST", "/activities", body);
+// The key names one intention to log a session. Sending it again with the same
+// key returns the first answer, so a retry can't log the session twice.
+export const createActivity = (body: ActivityInput, key: string = crypto.randomUUID()) =>
+  request<Activity>("POST", "/activities", body, { "Idempotency-Key": key });
 export const updateActivity = (id: number, body: ActivityInput) =>
   request<Activity>("PUT", `/activities/${id}`, body);
 export const deleteActivity = (id: number) => request<void>("DELETE", `/activities/${id}`);
 export const suggestRpe = (body: RpeQuery) =>
   request<RpeSuggestion | null>("POST", "/activities/suggest-rpe", body);
+
+export const PAGE = 200;
+export const getActivities = (offset = 0) =>
+  request<Activity[]>("GET", `/activities?limit=${PAGE}&offset=${offset}`);
 
 export const getWeekly = (weeks: number) =>
   request<Week[]>("GET", `/analytics/weekly?weeks=${weeks}`);
@@ -51,7 +57,7 @@ export async function getDashboard(weeks: number): Promise<DashboardData> {
     getWeekly(weeks),
     request<Records>("GET", "/analytics/records"),
     request<Streak>("GET", "/analytics/streak"),
-    request<Activity[]>("GET", "/activities?limit=200"),
+    getActivities(),
     request<LoadMetrics>("GET", "/analytics/load-metrics"),
     request<Thresholds>("GET", "/analytics/thresholds"),
   ]);

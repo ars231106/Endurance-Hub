@@ -27,6 +27,15 @@ export function storeTokens(tok: Token) {
   if (tok.refresh_token) localStorage.setItem("refresh", tok.refresh_token);
 }
 
+// fetch rejects with the browser's own wording, such as "Failed to fetch".
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, init);
+  } catch {
+    throw new ApiError(UNREACHABLE, 0);
+  }
+}
+
 export function clearTokens() {
   localStorage.removeItem("token");
   localStorage.removeItem("refresh");
@@ -37,18 +46,25 @@ export function clearTokens() {
    five refreshes, four of which fail and log the user out. */
 let refreshInFlight: Promise<boolean> | null = null;
 
+const UNREACHABLE = "Can't reach the server. Check your connection and try again.";
+
+// False only when the server refuses the token. A server that is restarting
+// or out of reach says nothing about the session, so that throws instead:
+// treating it as a refusal logged people out whenever a deploy was running.
 async function requestNewTokens(refresh: string): Promise<boolean> {
   try {
-    const resp = await fetch("/refresh", {
+    const resp = await send("/refresh", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: refresh }),
     });
-    if (!resp.ok) return false;
-    storeTokens((await resp.json()) as Token);
-    return true;
-  } catch {
-    return false;
+    if (resp.ok) {
+      storeTokens((await resp.json()) as Token);
+      return true;
+    }
+    // Another tab may have used this token first; its new one is just as good.
+    if (resp.status === 401) return (localStorage.getItem("refresh") ?? refresh) !== refresh;
+    throw new ApiError(UNREACHABLE, resp.status);
   } finally {
     // Cleared on the next tick so concurrent callers all see this promise
     // rather than starting a second refresh.
@@ -78,9 +94,10 @@ export async function request<T>(
   method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body?: object,
+  extraHeaders: Record<string, string> = {},
   retried = false,
 ): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...extraHeaders };
   const token = accessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   // The server runs in UTC and needs this to know which day "today" is.
@@ -88,12 +105,12 @@ export async function request<T>(
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (zone) headers["X-Timezone"] = zone;
 
-  const resp = await fetch(path, { method, headers, body: body && JSON.stringify(body) });
+  const resp = await send(path, { method, headers, body: body && JSON.stringify(body) });
 
   if (resp.status === 401 && !NO_REFRESH.includes(path)) {
     // One attempt only: if the refreshed token is also rejected, the session
     // is genuinely over and retrying would loop forever.
-    if (!retried && (await refreshSession())) return request<T>(method, path, body, true);
+    if (!retried && (await refreshSession())) return request<T>(method, path, body, extraHeaders, true);
     clearTokens();
     onSessionExpired();
     throw new ApiError("Session expired - please log in again", 401);

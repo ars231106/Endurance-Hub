@@ -136,7 +136,7 @@ def test_change_password_requires_the_current_one(client, verified_user):
         json={"current_password": "NotIt123!", "new_password": "Fresh9876!"},
         headers=headers,
     )
-    assert wrong.status_code == 401
+    assert wrong.status_code == 403
 
     right = client.post(
         "/me/change-password",

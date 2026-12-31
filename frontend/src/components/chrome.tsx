@@ -67,7 +67,7 @@ export function Footer({ children }: { children: ReactNode }) {
         {children}
         <div className="foot-col">
           <h5>Developer</h5>
-          <a href="/docs">API docs</a><a href="/health">Health check</a>
+          <a href="/learn">How it works</a><a href="/health">Health check</a>
         </div>
       </div>
       <div className="foot-bottom">

@@ -11,6 +11,8 @@ The contract (matching Stripe's, which is the de-facto standard):
   - the first request does the work and the response is remembered
   - a retry with the same key returns the stored response without
     repeating the work
+  - a retry that arrives while the first is still running is told so, and
+    the same key with a different body is refused as a client bug
   - the key is scoped to one user, so keys cannot collide across accounts
 
 Without Redis this degrades to no protection, which is the same posture
@@ -23,6 +25,8 @@ import json
 import logging
 from typing import Any, Optional
 
+from fastapi import HTTPException
+
 from app.services import cache
 
 log = logging.getLogger(__name__)
@@ -30,6 +34,10 @@ log = logging.getLogger(__name__)
 # Long enough to cover a client's retry window, short enough that the
 # keyspace stays small.
 TTL_SECONDS = 24 * 3600
+
+# How long a request may run before its key is free again. Longer than any
+# request lives, so a crashed one does not block retries for a day.
+PENDING_SECONDS = 90
 
 MAX_KEY_LENGTH = 255
 
@@ -41,21 +49,56 @@ def _key(user_id: int, idem_key: str, route: str) -> str:
     return f"idem:{user_id}:{digest}"
 
 
-def lookup(user_id: int, idem_key: str, route: str) -> Optional[dict]:
-    """Returns the stored response for this key, or None."""
-    if not idem_key:
+def _fingerprint(request_body: Any) -> str:
+    text = json.dumps(request_body, default=str, sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
+def begin(user_id: int, idem_key: str, route: str, request_body: Any) -> Optional[dict]:
+    """Claims the key. None means go ahead; otherwise the stored response.
+
+    Claimed before the work rather than recorded after it: looking first and
+    storing later let two simultaneous retries both do the work.
+    """
+    key = _key(user_id, idem_key, route)
+    fingerprint = _fingerprint(request_body)
+    if cache.claim(key, {"request": fingerprint}, PENDING_SECONDS):
         return None
-    return cache.cache_get(_key(user_id, idem_key, route))
+
+    stored = cache.cache_get(key)
+    if stored is None:
+        return None  # it expired between the two calls
+    if stored.get("request") != fingerprint:
+        raise HTTPException(
+            status_code=422,
+            detail="This Idempotency-Key was already used for a different request.",
+        )
+    if "status" not in stored:
+        raise HTTPException(
+            status_code=409,
+            detail="The first request with this Idempotency-Key is still running.",
+            headers={"Retry-After": "1"},
+        )
+    return stored
 
 
-def remember(user_id: int, idem_key: str, route: str, status: int, body: Any) -> None:
-    if not idem_key:
-        return
+def remember(
+    user_id: int, idem_key: str, route: str, request_body: Any, status: int, body: Any
+) -> None:
     cache.cache_set(
         _key(user_id, idem_key, route),
-        {"status": status, "body": json.loads(json.dumps(body, default=str))},
+        {
+            "request": _fingerprint(request_body),
+            "status": status,
+            "body": json.loads(json.dumps(body, default=str)),
+        },
         TTL_SECONDS,
     )
+
+
+def release(user_id: int, idem_key: str, route: str) -> None:
+    """Frees the key after a failure, so the retry it was sent for can work."""
+    cache.cache_delete(_key(user_id, idem_key, route))
 
 
 def valid(idem_key: Optional[str]) -> bool:
