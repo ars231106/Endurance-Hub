@@ -75,7 +75,7 @@ jobs:
         run: .github/scripts/backup.sh
 
       # Before the restore test: a dump that fails it may still be all there is.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: env.REHEARSAL != 'true'
         with:
           name: db-backup
