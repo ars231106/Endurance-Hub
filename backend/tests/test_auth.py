@@ -122,7 +122,7 @@ def test_profile_update_and_validation(client, verified_user):
 
 def test_account_deletion_lifecycle(client, verified_user):
     h = verified_user["headers"]
-    assert client.post("/me/delete", json={"password": "wrong"}, headers=h).status_code == 401
+    assert client.post("/me/delete", json={"password": "wrong"}, headers=h).status_code == 403
     assert client.post("/me/cancel-deletion", headers=h).status_code == 400  # nothing scheduled
 
     r = client.post("/me/delete", json={"password": "Secret123!"}, headers=h)

@@ -86,10 +86,16 @@ def consume_reset_token(db: Session, token: str) -> Tuple[Optional[str], str]:
         return None, "expired"
 
     # Mark spent before the password is changed. If anything downstream
-    # fails, the token is still burnt - failing closed, not open.
-    record.used_at = utcnow()
+    # fails, the token is still burnt - failing closed, not open. "Unused"
+    # is part of the UPDATE, or two simultaneous requests could both win.
+    email = record.email
+    claimed = (
+        db.query(PasswordReset)
+        .filter(PasswordReset.id == record.id, PasswordReset.used_at.is_(None))
+        .update({PasswordReset.used_at: utcnow()}, synchronize_session=False)
+    )
     db.commit()
-    return record.email, "ok"
+    return (email, "ok") if claimed else (None, "used")
 
 
 def purge_expired_resets(db: Session) -> int:

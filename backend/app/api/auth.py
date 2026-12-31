@@ -1,7 +1,8 @@
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.clock import utcnow
@@ -39,7 +40,7 @@ from app.services.auth_services import (
 from app.services.email_service import send_otp_email, send_password_reset_email
 from app.services.otp_service import check_otp, issue_otp, seconds_until_resend_allowed
 from app.services.password_reset_service import consume_reset_token, issue_reset_token
-from app.services.security import hash_password, verify_password
+from app.services.security import check_password, hash_password, verify_password
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["auth"])
@@ -65,7 +66,15 @@ def register(user: UserCreate, request: Request, db: Session = Depends(get_db)):
         is_verified=False,
     )
     db.add(new_user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # A second click got here between the check above and this insert.
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already registered",
+        ) from None
     db.refresh(new_user)
 
     # Committed before the email goes out: delivery must never be able to
@@ -134,7 +143,8 @@ def login(credentials: UserLogin, request: Request, db: Session = Depends(get_db
 
     # Same vague 401 for "no such user" and "wrong password", so an
     # attacker can't probe which emails have accounts.
-    if not user or not verify_password(credentials.password, user.password_hash):
+    stored_hash = user.password_hash if user else None
+    if not check_password(credentials.password, stored_hash) or user is None:
         log.info("failed login", extra={"ip": rate_limit.client_ip(request)})
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -170,7 +180,8 @@ def refresh(payload: RefreshRequest, db: Session = Depends(get_db)):
     if user is None or not user.is_verified or session_ended(user, claims):
         raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
 
-    spend_refresh_token(db, claims)
+    if not spend_refresh_token(db, claims):
+        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
     return create_token_pair(user.email)
 
 
@@ -220,6 +231,7 @@ def logout_all(
 def forgot_password(
     payload: PasswordResetRequest,
     request: Request,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     """Starts a reset. Always answers the same way.
@@ -234,7 +246,9 @@ def forgot_password(
     if user is not None and user.delete_requested_at is None:
         token = issue_reset_token(db, user.email, rate_limit.client_ip(request))
         link = f"{_frontend_base(request)}/?reset={token}"
-        send_password_reset_email(user.email, link)
+        # After the response: waiting for the mail provider made a known
+        # address answer noticeably slower than an unknown one.
+        background.add_task(send_password_reset_email, user.email, link)
         log.info("password reset requested", extra={"user_id": user.id})
 
     return {"message": "If that email has an account, a reset link is on its way."}
@@ -278,7 +292,9 @@ def change_password(
     rate_limit.enforce(request, "password_reset", current_user.email)
 
     if not verify_password(payload.current_password, current_user.password_hash):
-        raise HTTPException(status_code=401, detail="Current password is incorrect")
+        # Not 401: that means "your session is over", and clients act on it
+        # by logging the user out over a typo.
+        raise HTTPException(status_code=403, detail="Current password is incorrect")
 
     current_user.password_hash = hash_password(payload.new_password)
     end_all_sessions(current_user)
@@ -371,7 +387,7 @@ def request_account_deletion(
     # Password re-entry required: a leaked token alone must not be able
     # to schedule the destruction of someone's account.
     if not verify_password(payload.password, current_user.password_hash):
-        raise HTTPException(status_code=401, detail="Incorrect password")
+        raise HTTPException(status_code=403, detail="Incorrect password")
     if current_user.delete_requested_at is not None:
         raise HTTPException(status_code=400, detail="Deletion already scheduled")
 

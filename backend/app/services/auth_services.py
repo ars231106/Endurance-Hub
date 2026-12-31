@@ -149,8 +149,12 @@ def refresh_token_spent(db: Session, payload: dict) -> bool:
     return db.get(RevokedToken, payload.get("jti")) is not None
 
 
-def spend_refresh_token(db: Session, payload: dict) -> None:
-    """Makes a refresh token unusable, for as long as it would have lived."""
+def spend_refresh_token(db: Session, payload: dict) -> bool:
+    """Makes a refresh token unusable, for as long as it would have lived.
+
+    False when it was already spent, even a moment ago: a token must buy one
+    new session, not one per request that arrives at the same time.
+    """
     db.add(RevokedToken(
         jti=payload["jti"],
         expires_at=datetime.fromtimestamp(payload["exp"], timezone.utc),
@@ -158,8 +162,9 @@ def spend_refresh_token(db: Session, payload: dict) -> None:
     try:
         db.commit()
     except IntegrityError:
-        # Two requests spent it at once. Either way it is spent.
         db.rollback()
+        return False
+    return True
 
 
 def purge_revoked_tokens(db: Session) -> int:
