@@ -58,7 +58,7 @@ One commit per pattern, so each is reviewable and explicable on its own.
 - [ ] **Pure-Python domain layer**, no FastAPI or SQLAlchemy imports
 - [x] **Sport registry** with `DistanceActivity` / `DurationActivity`
       subclasses, replacing the `if` chains
-- [ ] **`Metric` interface + registry** for ACWR, monotony, strain,
+- [x] **`Metric` interface + registry** for ACWR, monotony, strain,
       mileage; `/analytics/{name}` resolves through it
 - [ ] **RPE estimation as Strategy + Chain of Responsibility** — heart-rate
       reserve first, pace threshold as fallback (this logic already exists

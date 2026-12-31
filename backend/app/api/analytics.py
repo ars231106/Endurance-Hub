@@ -15,11 +15,10 @@ Responses are cached per user for a short TTL and invalidated on write, so
 the common case - a dashboard refreshed repeatedly - costs nothing.
 """
 
-import statistics
 from datetime import date, timedelta
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import and_, case, func
 from sqlalchemy.orm import Session
 
@@ -34,6 +33,7 @@ from app.constants import (
 )
 from app.databases.database import get_db
 from app.dependencies import get_current_user, local_today
+from app.domain.metrics import METRICS, WINDOW_DAYS, TrainingHistory
 from app.domain.sports import DISTANCE_SPORTS
 from app.models.activity import Activity
 from app.models.user import User
@@ -292,104 +292,57 @@ def streak(
 
 # --- load metrics ---------------------------------------------------------
 
+def _training_history(db: Session, user: User, today: date) -> TrainingHistory:
+    # One row per day for the window, aggregated in SQL.
+    rows = (
+        db.query(
+            Activity.date,
+            func.sum(Activity.duration_min * Activity.rpe),
+            func.sum(case((HAS_DISTANCE, Activity.distance_km), else_=0.0)),
+        )
+        .filter(
+            Activity.user_id == user.id,
+            Activity.date >= today - timedelta(days=WINDOW_DAYS - 1),
+        )
+        .group_by(Activity.date)
+        .all()
+    )
+    by_day = {day: (float(load or 0), float(km or 0)) for day, load, km in rows}
+    window = [by_day.get(today - timedelta(days=i), (0.0, 0.0)) for i in range(WINDOW_DAYS)]
+
+    # History length needs the earliest date overall, not just the
+    # window - one more cheap aggregate rather than a full scan.
+    earliest = db.query(func.min(Activity.date)).filter(Activity.user_id == user.id).scalar()
+
+    return TrainingHistory(
+        daily_load=tuple(load for load, _ in window),
+        daily_km=tuple(km for _, km in window),
+        history_days=(today - earliest).days + 1 if earliest else 0,
+    )
+
+
 @router.get("/load-metrics")
 def load_metrics(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     today: date = Depends(local_today),
 ):
-    """Training-status metrics derived from session-RPE load. No sensors needed.
-
-    ACWR     : acute (7d) load vs chronic (28d weekly average). Above ~1.5
-               marks the spikes associated with injury risk; below 0.8
-               suggests detraining.
-    Monotony : mean daily load / standard deviation across the week. Above
-               ~2.0 means every day looks the same, which predicts
-               staleness - good weeks have genuinely hard and easy days.
-    Strain   : weekly load x monotony. High volume AND high sameness is the
-               combination that precedes breakdown.
-    """
+    """The dashboard's training-status card. See domain/metrics.py."""
     def compute():
-        # Daily load for the last 28 days, aggregated in SQL.
-        rows = (
-            db.query(Activity.date, func.sum(Activity.duration_min * Activity.rpe))
-            .filter(
-                Activity.user_id == current_user.id,
-                Activity.date >= today - timedelta(days=27),
-            )
-            .group_by(Activity.date)
-            .all()
-        )
-        daily = {r[0]: float(r[1] or 0) for r in rows}
-
-        # History length needs the earliest date overall, not just the
-        # window - one more cheap aggregate rather than a full scan.
-        earliest = (
-            db.query(func.min(Activity.date))
-            .filter(Activity.user_id == current_user.id)
-            .scalar()
-        )
-
-        def window(days: int) -> List[float]:
-            return [daily.get(today - timedelta(days=i), 0.0) for i in range(days)]
-
-        last7 = window(7)
-        last28 = window(28)
-        acute = sum(last7)
-        chronic_weekly = sum(last28) / 4  # 28 days as a weekly average
-
-        history_days = (today - earliest).days + 1 if earliest else 0
-        enough_history = history_days >= 14 and chronic_weekly > 0
-
-        acwr = round(acute / chronic_weekly, 2) if enough_history else None
-        if acwr is None:
-            acwr_status = "building baseline"
-        elif acwr < 0.8:
-            acwr_status = "detraining"
-        elif acwr <= 1.3:
-            acwr_status = "optimal"
-        elif acwr <= 1.5:
-            acwr_status = "elevated"
-        else:
-            acwr_status = "spike"
-
-        # Population standard deviation: these seven days are the whole
-        # week, not a sample drawn from it.
-        sd = statistics.pstdev(last7)
-        mean = sum(last7) / 7
-        training_days = sum(1 for v in last7 if v > 0)
-
-        if mean == 0:
-            monotony, monotony_status = None, "no training logged this week"
-        elif training_days < 3:
-            # Foster's ratio assumes a real training week; with one or two
-            # sessions the rest days dominate the SD and it reads falsely low.
-            monotony, monotony_status = None, "needs 3+ training days"
-        elif sd == 0:
-            # Identical load every single day is MAXIMUM monotony, not an
-            # absence of it - the ratio is infinite, so report it capped.
-            monotony, monotony_status = 5.0, "too uniform"
-        else:
-            monotony = round(mean / sd, 2)
-            monotony_status = (
-                "good variation" if monotony < 1.5
-                else "moderate" if monotony < 2.0
-                else "too uniform"
-            )
-
-        strain = round(acute * monotony) if monotony else None
-
+        history = _training_history(db, current_user, today)
+        acwr = METRICS["acwr"].compute(history)
+        monotony = METRICS["monotony"].compute(history)
         return {
-            "acute_load": round(acute),
-            "chronic_load": round(chronic_weekly),
-            "acwr": acwr,
-            "acwr_status": acwr_status,
-            "monotony": monotony,
-            "monotony_status": monotony_status,
-            "strain": strain,
-            "history_days": history_days,
+            "acute_load": round(history.acute_load),
+            "chronic_load": round(history.chronic_load),
+            "acwr": acwr.value,
+            "acwr_status": acwr.status,
+            "monotony": monotony.value,
+            "monotony_status": monotony.status,
+            "strain": METRICS["strain"].compute(history).value,
+            "history_days": history.history_days,
             # Oldest first, so the frontend can draw it straight as a sparkline.
-            "daily_load": [round(v) for v in reversed(last28)],
+            "daily_load": [round(v) for v in reversed(history.daily_load)],
         }
 
     return _cached(current_user, "load-metrics", compute, today=today)
@@ -549,3 +502,26 @@ def by_sport(db: Session = Depends(get_db), current_user: User = Depends(get_cur
         }
 
     return _cached(current_user, "by-sport", compute)
+
+
+# --- one metric by name ---------------------------------------------------
+
+# Declared last: routes match in order, so every fixed path above wins.
+@router.get("/{name}")
+def metric(
+    name: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(local_today),
+):
+    """Any metric in the registry: acwr, monotony, strain, mileage."""
+    # Checked before the cache, so made-up names cannot fill it with keys.
+    found = METRICS.get(name)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Unknown metric")
+
+    def compute():
+        value, status = found.compute(_training_history(db, current_user, today))
+        return {"name": name, "value": value, "status": status}
+
+    return _cached(current_user, f"metric-{name}", compute, today=today)
