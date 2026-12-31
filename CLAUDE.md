@@ -35,7 +35,7 @@ tests; if you can run pytest directly, just do that.
 
 ## State of play
 
-Everything through migration `0003` is committed; there is no outstanding
+Everything through migration `0004` is committed; there is no outstanding
 change set. The full suite passes on SQLite and Postgres, and
 `alembic check` reports no drift.
 

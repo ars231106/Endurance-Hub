@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.clock import today_in
 from app.databases.database import get_db
 from app.models.user import User
-from app.services.auth_services import ACCESS, decode_token
+from app.services.auth_services import ACCESS, decode_token, session_ended
 
 # Reads the JWT out of the "Authorization: Bearer <token>" header.
 # Missing header -> automatic 401 before our code even runs.
@@ -21,8 +21,8 @@ def get_current_user(
 ) -> User:
     """Resolves the caller, or raises 401.
 
-    Four checks, cheapest first - signature and expiry, correct token type,
-    not revoked, and the account still exists. A token stays
+    Five checks, cheapest first - signature and expiry, correct token type,
+    not revoked, the account still exists, and it has not ended its sessions. A token stays
     cryptographically valid for its full lifetime even after the account is
     deleted, so the database has the final word, not the token.
     """
@@ -45,7 +45,7 @@ def get_current_user(
         raise credentials_exception
 
     user = db.query(User).filter(User.email == email).first()
-    if user is None:
+    if user is None or session_ended(user, payload):
         raise credentials_exception
 
     # A soft-deleted account keeps working during its grace period so the

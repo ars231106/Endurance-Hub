@@ -40,7 +40,11 @@ def test_full_reset_flow(client, verified_user, capture_reset_link):
     resp = client.post("/reset-password", json={"token": token, "new_password": "BrandNew9!"})
     assert resp.status_code == 200
     # Resetting logs you straight in, so the user never sees a login screen.
-    assert resp.json()["access_token"]
+    # Usable, not merely present: these once came back already revoked.
+    headers = {"Authorization": f"Bearer {resp.json()['access_token']}"}
+    assert client.get("/me", headers=headers).status_code == 200
+    # Whoever was signed in before the reset is not any more.
+    assert client.get("/me", headers=verified_user["headers"]).status_code == 401
 
     # The old password is genuinely gone, the new one genuinely works.
     assert client.post("/login", json={"email": email, "password": verified_user["password"]}).status_code == 401

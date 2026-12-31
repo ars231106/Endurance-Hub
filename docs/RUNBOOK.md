@@ -51,7 +51,7 @@ Degraded behaviour: every endpoint 500s. The app is up but useless.
 
 | Lost | Effect |
 |---|---|
-| Token revocation | `/logout` returns `"immediate": false`; sessions die on expiry instead: 30 min for access tokens, **30 days** for refresh tokens |
+| Token revocation | `/logout` returns `"immediate": false`; that access token lasts until it expires (30 min). Refresh tokens, "log out all devices" and password changes are in Postgres and unaffected |
 | Distributed rate limiting | falls back to per-process counters — approximate across workers, still enforced |
 | Analytics cache | every request recomputes; slower, correct |
 | Idempotency keys | retries can duplicate an activity |
@@ -63,10 +63,8 @@ Fix at leisure: Render → `endurancehub-cache` → is it available?
 `Name or service not known` in the logs means the host is gone, not down.
 That is how the previous Upstash database was found to have been deleted.
 
-**The free plan keeps nothing on disk.** A restart forgets every
-revocation, including "log out all devices" and password resets, so a
-refresh token revoked that way works again until it expires (30 days).
-After a suspected account theft, rotate `SECRET_KEY` (§6) instead.
+**The free plan keeps nothing on disk.** After a restart, an access token
+that was logged out works again for what is left of its 30 minutes.
 
 ---
 

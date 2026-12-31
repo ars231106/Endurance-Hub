@@ -104,7 +104,7 @@ down the core one. Without `REDIS_URL`:
 | Feature | Behaviour |
 |---|---|
 | Rate limiting | Per-process counters: correct with one worker, approximate across several |
-| Token revocation | Unavailable. `/logout` returns `"immediate": false` rather than pretending |
+| Token revocation | A logged-out access token lasts until it expires, and `/logout` returns `"immediate": false` rather than pretending. Refresh tokens, "log out all devices" and password changes do not need Redis |
 | Analytics cache | Every request recomputes |
 
 Access tokens are 30 minutes precisely because that is the worst-case
@@ -129,4 +129,3 @@ The current setup is deliberately simple. For real users, tighten:
 
 - **CORS** — `allow_origins=["*"]` is fine while frontend and API share an origin, but should name the real domain if they ever separate.
 - **Rate limiting** — `/login` and `/resend-otp` have no throttle beyond the OTP cooldown.
-- **Token revocation** — JWTs stay valid until they expire; add refresh tokens or a denylist if sessions need to be killable.

@@ -20,7 +20,7 @@ operations (production-only). Both matter; neither substitutes.
 
 | Item | Status |
 |---|---|
-| Replace `schema_sync.py` with Alembic; drop startup schema changes | ✅ migrations `0001`–`0003`. `schema_sync` and the startup `create_all` are gone |
+| Replace `schema_sync.py` with Alembic; drop startup schema changes | ✅ migrations `0001`–`0004`. `schema_sync` and the startup `create_all` are gone |
 | Swap python-jose → PyJWT, passlib → bcrypt directly | ✅ existing tokens and password hashes keep working |
 | Short-lived access tokens + rotating refresh | ✅ |
 | Rate limiting on login, register, resend-OTP | ✅ custom limiter, Redis-backed with in-process fallback |
