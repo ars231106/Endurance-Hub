@@ -91,11 +91,31 @@ def test_ready_checks_dependencies(client):
     assert body["checks"]["database"] == "ok"
 
 
-def test_metrics_counts_requests(client):
-    before = client.get("/metrics").json()["requests_total"]
+def metric(client, name, *labels):
+    """The value of one line of /metrics."""
+    lines = client.get("/metrics").text.splitlines()
+    found = [x for x in lines if x.startswith(name + "{") and all(label in x for label in labels)]
+    return float(found[0].rsplit(" ", 1)[1]) if found else 0
+
+
+def test_metrics_count_requests_and_time_them(client):
+    health = ('route="/health"', 'method="GET"')
+    requests = metric(client, "http_requests_total", *health, 'status="200"')
+    timed = metric(client, "http_request_duration_seconds_count", *health)
     client.get("/health")
-    after = client.get("/metrics").json()["requests_total"]
-    assert after > before
+    assert metric(client, "http_requests_total", *health, 'status="200"') == requests + 1
+    assert metric(client, "http_request_duration_seconds_count", *health) == timed + 1
+    # Buckets are cumulative, so the last always holds every request.
+    assert metric(client, "http_request_duration_seconds_bucket", *health, 'le="+Inf"') == timed + 1
+
+
+def test_metrics_name_routes_by_pattern(client, verified_user):
+    """One series per id, or per address a scanner invents, never ends."""
+    client.get("/activities/987654", headers=verified_user["headers"])
+    client.get("/wp-login.php")
+    text = client.get("/metrics").text
+    assert 'route="/activities/{activity_id}"' in text
+    assert "987654" not in text and "wp-login" not in text
 
 
 class TestRateLimiting:

@@ -66,3 +66,15 @@ def test_an_unknown_email_costs_a_password_check_too(client, monkeypatch):
     resp = client.post("/login", json={"email": "nobody@example.test", "password": "Secret123!"})
     assert resp.status_code == 401
     assert len(checked) == 1
+
+
+def test_an_account_awaiting_deletion_can_still_reset_its_password(client, verified_user, monkeypatch):
+    """Cancelling the deletion needs a login, so a forgotten password would
+    otherwise make it permanent."""
+    from app.api import auth
+
+    sent = []
+    monkeypatch.setattr(auth, "send_password_reset_email", lambda *args: sent.append(args))
+    client.post("/me/delete", json={"password": "Secret123!"}, headers=verified_user["headers"])
+    client.post("/forgot-password", json={"email": verified_user["email"]})
+    assert len(sent) == 1

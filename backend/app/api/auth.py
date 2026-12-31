@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from app.clock import utcnow
 from app.config import settings
 from app.databases.database import get_db
-from app.dependencies import get_current_token_payload, get_current_user
+from app.dependencies import get_current_token_payload, get_current_user, get_uow
+from app.domain.account import AccountEvent, AccountState
 from app.models.user import User
 from app.schemas.user_schemas import (
     AccountDelete,
@@ -25,8 +26,7 @@ from app.schemas.user_schemas import (
     UserLogin,
     UserOut,
 )
-from app.services import rate_limit
-from app.services.account_service import purge_expired_accounts
+from app.services import account_service, rate_limit
 from app.services.auth_services import (
     REFRESH,
     create_token_pair,
@@ -41,6 +41,7 @@ from app.services.email_service import send_otp_email, send_password_reset_email
 from app.services.otp_service import check_otp, issue_otp, seconds_until_resend_allowed
 from app.services.password_reset_service import consume_reset_token, issue_reset_token
 from app.services.security import check_password, hash_password, verify_password
+from app.unit_of_work import UnitOfWork
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["auth"])
@@ -104,7 +105,7 @@ def verify_email(payload: OTPVerify, request: Request, db: Session = Depends(get
         raise HTTPException(status_code=400, detail=errors[result])
 
     # Verified! Log them straight in so the flow feels seamless.
-    user.is_verified = True
+    account_service.advance(user, AccountEvent.VERIFY)
     db.commit()
     return create_token_pair(user.email)
 
@@ -137,7 +138,7 @@ def login(credentials: UserLogin, request: Request, db: Session = Depends(get_db
 
     # Opportunistic cleanup: accounts past their 5-day grace period are
     # permanently removed here (and at startup) - no cron job needed.
-    purge_expired_accounts(db)
+    account_service.purge_expired_accounts(db)
 
     user = db.query(User).filter(User.email == credentials.email).first()
 
@@ -243,7 +244,9 @@ def forgot_password(
     rate_limit.enforce(request, "password_reset", payload.email)
 
     user = db.query(User).filter(User.email == payload.email).first()
-    if user is not None and user.delete_requested_at is None:
+    # Accounts awaiting deletion too: cancelling needs a login, so refusing
+    # them a new password would make a forgotten one fatal.
+    if user is not None:
         token = issue_reset_token(db, user.email, rate_limit.client_ip(request))
         link = f"{_frontend_base(request)}/?reset={token}"
         # After the response: waiting for the mail provider made a known
@@ -275,7 +278,7 @@ def reset_password(payload: PasswordResetConfirm, request: Request, db: Session 
     # Resetting a password almost always means "someone may have had
     # access". Every existing session dies, including the attacker's.
     end_all_sessions(user)
-    user.is_verified = True
+    account_service.advance(user, AccountEvent.RESET_PASSWORD)
     db.commit()
 
     log.info("password reset completed", extra={"user_id": user.id})
@@ -330,7 +333,7 @@ def update_profile(
 
 @router.get("/me/export")
 def export_my_data(
-    db: Session = Depends(get_db),
+    uow: UnitOfWork = Depends(get_uow),
     current_user: User = Depends(get_current_user),
 ):
     """Everything this service holds about the caller, as JSON.
@@ -340,14 +343,7 @@ def export_my_data(
     feature honest: a user can take their training history with them
     before erasing the account, rather than choosing between the two.
     """
-    from app.models.activity import Activity
-
-    activities = (
-        db.query(Activity)
-        .filter(Activity.user_id == current_user.id)
-        .order_by(Activity.date, Activity.id)
-        .all()
-    )
+    activities = uow.activities.all_oldest_first(current_user.id)
     return {
         "exported_at": utcnow().isoformat(),
         "account": {
@@ -388,12 +384,12 @@ def request_account_deletion(
     # to schedule the destruction of someone's account.
     if not verify_password(payload.password, current_user.password_hash):
         raise HTTPException(status_code=403, detail="Incorrect password")
-    if current_user.delete_requested_at is not None:
+    if account_service.state(current_user) is AccountState.PENDING_DELETION:
         raise HTTPException(status_code=400, detail="Deletion already scheduled")
 
-    # Soft delete: mark now, purge permanently after the 5-day grace
-    # period so an accidental click is recoverable.
-    current_user.delete_requested_at = utcnow()
+    # Soft delete: mark now, purge permanently after the grace period so an
+    # accidental click is recoverable.
+    account_service.advance(current_user, AccountEvent.REQUEST_DELETION)
     db.commit()
     db.refresh(current_user)
     log.info("account deletion requested", extra={"user_id": current_user.id})
@@ -405,10 +401,10 @@ def cancel_account_deletion(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if current_user.delete_requested_at is None:
+    if account_service.state(current_user) is not AccountState.PENDING_DELETION:
         raise HTTPException(status_code=400, detail="No deletion scheduled")
 
-    current_user.delete_requested_at = None
+    account_service.advance(current_user, AccountEvent.CANCEL_DELETION)
     db.commit()
     db.refresh(current_user)
     return current_user

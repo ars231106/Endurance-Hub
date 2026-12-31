@@ -9,6 +9,7 @@ from app.clock import today_in
 from app.databases.database import get_db
 from app.models.user import User
 from app.services.auth_services import ACCESS, decode_token, session_ended
+from app.unit_of_work import SqlUnitOfWork, UnitOfWork
 
 # Reads the JWT out of the "Authorization: Bearer <token>" header.
 # Missing header -> automatic 401 before our code even runs.
@@ -51,6 +52,10 @@ def get_current_user(
     # A soft-deleted account keeps working during its grace period so the
     # user can cancel - but it must not be usable once purging is due.
     return user
+
+
+def get_uow(db: Session = Depends(get_db)) -> UnitOfWork:
+    return SqlUnitOfWork(db)
 
 
 def local_today(
