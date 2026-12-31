@@ -236,7 +236,7 @@ export function RecordsCard({ records, races = [] }: { records?: Records; races?
   return (
     <div className="card">
       <div className="card-pad">
-        <CardHead icon="trophy" tone="purple" title="Personal records">Beaten automatically when you go longer or faster.</CardHead>
+        <CardHead icon="trophy" tone="purple" title="Personal records">Beaten automatically. Pace is judged in your main sport.</CardHead>
         <div style={{ marginTop: 14 }}>
           {records && <>
             <RecordRow label="Longest distance" entry={records.longest_distance} show={(r) => `${r.distance_km} km`} />

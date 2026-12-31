@@ -233,3 +233,13 @@ def test_analytics_require_authentication(client):
                  "/analytics/streak", "/analytics/load-metrics", "/analytics/thresholds",
                  "/analytics/by-sport"]:
         assert client.get(path).status_code == 401, path
+
+
+def test_best_pace_stays_within_the_main_sport(client, verified_user):
+    """The slowest ride is faster than the fastest run."""
+    h = verified_user["headers"]
+    for sport, km, minutes in [("run", 10, 50), ("run", 5, 24), ("ride", 40, 90)]:
+        body = {"activity_type": sport, "distance_km": km, "duration_min": minutes, "rpe": 6}
+        assert client.post("/activities", json=body, headers=h).status_code == 201
+    best = client.get("/analytics/records", headers=h).json()["best_pace"]
+    assert (best["activity_type"], best["pace_min_per_km"]) == ("run", 4.8)

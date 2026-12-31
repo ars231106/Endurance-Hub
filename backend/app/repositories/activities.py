@@ -239,8 +239,17 @@ class SqlActivityRepository:
 
     def best_pace(self, user_id: int) -> Optional[Activity]:
         # Only efforts of at least 1 km, so a 50 m sprint cannot claim it.
+        efforts = self._owned(user_id).filter(HAS_DISTANCE, Activity.distance_km >= 1)
+        # In the athlete's main sport. Across sports the slowest ride beats
+        # the fastest run, so a runner who cycled once lost their record.
+        main = (
+            efforts.with_entities(Activity.activity_type)
+            .group_by(Activity.activity_type)
+            .order_by(func.count(Activity.id).desc(), Activity.activity_type)
+            .limit(1).scalar()
+        )
         return (
-            self._owned(user_id).filter(HAS_DISTANCE, Activity.distance_km >= 1)
+            efforts.filter(Activity.activity_type == main)
             .order_by(Activity.duration_min / Activity.distance_km, Activity.date, Activity.id)
             .first()
         )
