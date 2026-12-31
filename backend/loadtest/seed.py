@@ -39,8 +39,9 @@ def check_target() -> None:
     """DATABASE_URL defaults to the developer's own database, so a forgotten
     variable must stop here rather than bury real data in fake sessions."""
     url = make_url(settings.database_url)
-    if url.host not in LOCAL_HOSTS or "load" not in (url.database or ""):
-        sys.exit("Refusing to seed: use a local database with 'load' in its name.")
+    here = url.host in LOCAL_HOSTS or settings.environment == "staging"
+    if not here or "load" not in (url.database or ""):
+        sys.exit("Refusing to seed: use a local or staging database with 'load' in its name.")
 
 
 def sessions_for(user_id: int, rng: random.Random, days: int) -> list[dict]:
@@ -77,6 +78,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--users", type=int, default=200)
     parser.add_argument("--years", type=float, default=3)
+    parser.add_argument(
+        "--if-empty", action="store_true", help="do nothing if there are users already"
+    )
     args = parser.parse_args()
     check_target()
 
@@ -87,6 +91,9 @@ def main() -> None:
     engine = create_engine(settings.database_url, executemany_mode="values_plus_batch")
     with Session(engine) as db:
         if db.query(User.id).first():
+            if args.if_empty:
+                print("already seeded")
+                return
             sys.exit("Refusing to seed: the database already has users. Recreate it.")
         users = [
             # Not a valid hash, so these accounts cannot be logged in to.
