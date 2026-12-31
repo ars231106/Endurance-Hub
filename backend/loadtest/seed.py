@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.clock import utcnow
 from app.config import settings
-from app.constants import DISTANCE_TYPES
+from app.domain.sports import DISTANCE_SPORTS
 from app.models.activity import Activity
 from app.models.user import User
 
@@ -61,7 +61,7 @@ def sessions_for(user_id: int, rng: random.Random, days: int) -> list[dict]:
             "activity_type": sport,
             "distance_km": (
                 round(minutes / (pace * rng.uniform(0.85, 1.2)), 2)
-                if sport in DISTANCE_TYPES else None
+                if sport in DISTANCE_SPORTS else None
             ),
             "duration_min": minutes,
             "rpe": rng.randint(2, 9),

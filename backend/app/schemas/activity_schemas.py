@@ -3,7 +3,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.constants import ACTIVITY_TYPES, DISTANCE_TYPES
+from app.domain.sports import SPORTS
 
 
 class ActivityCreate(BaseModel):
@@ -20,15 +20,10 @@ class ActivityCreate(BaseModel):
 
     @model_validator(mode="after")
     def check_type_and_distance(self):
-        if self.activity_type not in ACTIVITY_TYPES:
+        sport = SPORTS.get(self.activity_type)
+        if sport is None:
             raise ValueError(f"Unknown activity type '{self.activity_type}'")
-        if self.activity_type in DISTANCE_TYPES:
-            if self.distance_km is None:
-                raise ValueError(f"'{self.activity_type}' requires a distance in km")
-        else:
-            # Strength work and sports never store a distance, even if a
-            # client sends one.
-            self.distance_km = None
+        self.distance_km = sport.distance_to_store(self.distance_km)
         return self
 
 
@@ -45,9 +40,26 @@ class ActivityUpdate(BaseModel):
 
     @model_validator(mode="after")
     def check_type(self):
-        if self.activity_type is not None and self.activity_type not in ACTIVITY_TYPES:
+        if self.activity_type is not None and self.activity_type not in SPORTS:
             raise ValueError(f"Unknown activity type '{self.activity_type}'")
         return self
+
+
+class RpeQuery(BaseModel):
+    # Sent while the form is still being typed, so a half-entered value such
+    # as a heart rate of 1 is accepted and only the impossible is rejected.
+    activity_type: str = Field(min_length=1, max_length=50)
+    distance_km: Optional[float] = Field(default=None, gt=0, le=1000)
+    duration_min: Optional[float] = Field(default=None, ge=0.1, le=10080)
+    avg_hr: Optional[float] = Field(default=None, gt=0, le=1000)
+
+
+class RpeSuggestion(BaseModel):
+    rpe: int
+    via: str
+    basis: dict
+
+    model_config = {"from_attributes": True}
 
 
 class ActivityOut(BaseModel):

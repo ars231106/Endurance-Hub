@@ -2810,18 +2810,9 @@ function pickType(t) {
 }
 
 /* ---------- estimated RPE ----------
-   RPE is subjective by definition. The automated equivalents all need
-   hardware, so there are two routes here:
-
-   1. Heart rate (best evidence, works for every sport). Karvonen's heart
-      rate reserve puts the session between resting and max HR, which is
-      what actually tracks internal load. Falls back to a plain %HRmax if
-      no resting HR is on file.
-   2. Pace relative to threshold (distance sports only, no hardware). The
-      API estimates threshold pace from history, or supplies a default.
-
-   Both are suggestions to nudge the slider, never a replacement for how
-   it felt - neither knows about heat, sleep, altitude or fatigue. */
+   The estimate itself is made by the API (domain/rpe.py): heart rate first,
+   then pace against threshold. It is a suggestion to nudge the slider,
+   never a replacement for how it felt. */
 
 function estimatedMaxHr() {
   const me = state.me || {};
@@ -2834,61 +2825,51 @@ function estimatedMaxHr() {
   return null;
 }
 
-function suggestedRpe() {
-  const dur = parseFloat($("m-dur") ? $("m-dur").value : 0);
+let rpeSuggestion = null, rpeRequest = 0;
 
-  // --- 1. heart rate, if the user entered one and we know their max ---
-  const hr = parseFloat($("m-hr") ? $("m-hr").value : 0);
-  const max = estimatedMaxHr();
-  if (hr && max && hr <= max.value + 10) {
-    const rest = (state.me || {}).resting_hr;
-    let pct, method;
-    if (rest && max.value > rest) {
-      pct = (hr - rest) / (max.value - rest);          // heart rate reserve
-      method = "heart rate reserve";
-    } else {
-      pct = hr / max.value;                            // plain %HRmax
-      method = "% of max HR";
-    }
-    // %HRR maps near 1:1 onto the 10-point scale; %HRmax needs shifting
-    // because even resting sits around 40% of max.
-    const rpe = rest ? Math.round(pct * 10) : Math.round((pct * 100 - 50) / 5);
-    return {
-      rpe: Math.max(1, Math.min(10, rpe)),
-      via: "hr",
-      detail: `${Math.round(pct * 100)}% ${method} (max ~${max.value} bpm from ${max.source})`,
-    };
+function describeSuggestion({ via, basis }) {
+  if (via === "hr") {
+    const max = estimatedMaxHr();
+    return `${basis.percent}% ${basis.method} (max ~${basis.max_hr} bpm${max ? ` from ${max.source}` : ""})`;
   }
-
-  // --- 2. pace against threshold, for distance sports ---
-  if (!isDistance(modalType)) return null;
-  const th = (state.thresholds || {})[modalType];
-  const dist = parseFloat($("m-dist") ? $("m-dist").value : 0);
-  if (!th || !dist || !dur || dist < 0.3) return null;
-
-  const intensity = th.threshold_pace_min_per_km / (dur / dist);
-  const rpe = Math.round(1 + 9 * (intensity - 0.55) / (1.05 - 0.55));
-
   // Say where the threshold came from, so the user knows how much to
   // trust the suggestion rather than seeing a bare number.
+  const th = (state.thresholds || {})[modalType] || {};
+  const from = th.based_on;
   const provenance = {
-    personal: th.based_on ? `from your ${th.based_on.distance_km} km on ${shortDate(th.based_on.date)}` : "from your training",
-    estimated: th.based_on ? `estimated from your ${th.based_on.distance_km} km — log a longer one to sharpen it` : "estimated",
+    personal: from ? `from your ${from.distance_km} km on ${shortDate(from.date)}` : "from your training",
+    estimated: from ? `estimated from your ${from.distance_km} km — log a longer one to sharpen it` : "estimated",
     default: "typical value — not personalised yet",
-  }[th.source || (th.is_default ? "default" : "personal")];
-
-  return {
-    rpe: Math.max(1, Math.min(10, rpe)),
-    via: "pace",
-    detail: `${intensity.toFixed(2)}× your ${formatPace(th.threshold_pace_min_per_km)}/km threshold`,
-    provenance,
-  };
+  }[th.source];
+  return `${basis.intensity.toFixed(2)}× your ${formatPace(basis.threshold_pace)}/km threshold`
+    + (provenance ? " · " + provenance : "");
 }
 
 function updateRpeSuggestion() {
+  const request = ++rpeRequest;
+  const num = id => parseFloat($(id) ? $(id).value : "") || null;
+  const hr = num("m-hr"), dur = num("m-dur");
+  const dist = isDistance(modalType) ? num("m-dist") : null;
+  rpeSuggestion = null;
+  if (!hr && !(dur && dist)) { renderRpeSuggestion(); return; }
+
+  // Waits for a pause in typing, and drops any answer that a newer
+  // keystroke has overtaken, or a slow reply could show a stale score.
+  setTimeout(async () => {
+    if (request !== rpeRequest) return;
+    const answer = await api("POST", "/activities/suggest-rpe", {
+      activity_type: modalType, distance_km: dist, duration_min: dur, avg_hr: hr,
+    }).catch(() => null);  // only a hint: logging works without it
+    if (request !== rpeRequest) return;
+    rpeSuggestion = answer;
+    renderRpeSuggestion();
+  }, 250);
+}
+
+function renderRpeSuggestion() {
   const box = $("rpe-suggest-box");
   if (!box) return;
-  const s = suggestedRpe();
+  const s = rpeSuggestion;
 
   // Nothing to suggest for a duration-only sport without heart rate:
   // offer the wearable route instead.
@@ -2908,7 +2889,7 @@ function updateRpeSuggestion() {
     <div class="rpe-suggest">
       ${ic(s.via === "hr" ? "heart" : "trend")}
       <span>${s.via === "hr" ? "Heart rate" : "Pace"} suggests <b>RPE ${s.rpe}</b><br>
-        <small>${s.detail}${s.provenance ? " · " + s.provenance : ""}</small>
+        <small>${describeSuggestion(s)}</small>
       </span>
       <button onclick="applySuggestedRpe(${s.rpe})">Use it</button>
     </div>`;
@@ -2962,7 +2943,7 @@ function pickRpe(n, btn) {
   document.querySelectorAll("#rpe-row button").forEach(b => b.classList.remove("on"));
   btn.classList.add("on");
   $("rpe-hint").textContent = RPE_HINTS[n];
-  updateRpeSuggestion();
+  renderRpeSuggestion();
 }
 
 async function saveActivity() {

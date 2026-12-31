@@ -56,13 +56,13 @@ One commit per pattern, so each is reviewable and explicable on its own.
 - [ ] **Repository + Unit of Work** — services never touch SQLAlchemy;
       tests use in-memory repositories
 - [ ] **Pure-Python domain layer**, no FastAPI or SQLAlchemy imports
-- [ ] **Sport registry** with `DistanceActivity` / `DurationActivity`
+- [x] **Sport registry** with `DistanceActivity` / `DurationActivity`
       subclasses, replacing the `if` chains
-- [ ] **`Metric` interface + registry** for ACWR, monotony, strain,
+- [x] **`Metric` interface + registry** for ACWR, monotony, strain,
       mileage; `/analytics/{name}` resolves through it
-- [ ] **RPE estimation as Strategy + Chain of Responsibility** — heart-rate
-      reserve first, pace threshold as fallback (this logic already exists
-      in the frontend and belongs in the domain layer)
+- [x] **RPE estimation as Strategy + Chain of Responsibility** — heart-rate
+      reserve first, pace threshold as fallback (moved out
+      of the frontend, which now asks `/activities/suggest-rpe`)
 - [ ] **Observers on activity logged / updated / deleted** — personal
       records, goals, streaks, cache invalidation
 - [ ] **Account lifecycle as a State machine** — Unverified → Active →

@@ -205,6 +205,7 @@ training load = duration × RPE          (session-RPE method)
 | `/load-metrics` | ACWR, Foster monotony, strain |
 | `/thresholds` | estimated threshold pace per sport |
 | `/by-sport` | totals grouped by sport |
+| `/{name}` | one metric from the registry: `acwr`, `monotony`, `strain`, `mileage` |
 
 ### The rewrite that mattered
 
