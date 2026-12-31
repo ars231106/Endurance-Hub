@@ -15,10 +15,13 @@ on the response so a user can quote it in a bug report.
 
 import json
 import logging
+import os
 import re
 import sys
+import threading
 import time
 import uuid
+from collections import Counter
 from contextvars import ContextVar
 from typing import Callable
 
@@ -98,39 +101,73 @@ def configure_logging() -> None:
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
 
 
-# --- in-process metrics ---------------------------------------------------
-# Deliberately tiny: counters and latency buckets, no dependency. Enough to
-# answer "how many 500s" and "how slow" without running a metrics stack.
+# --- metrics --------------------------------------------------------------
+# In Prometheus's text format, written by hand: it is a few lines, and the
+# client library would be a dependency for three metrics.
+
+# Seconds. Dense where the dashboard lives, so a p95 can be read from it.
+BUCKETS = (0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
+
 
 class Metrics:
     def __init__(self) -> None:
-        self.requests = 0
-        self.errors = 0
-        self.by_status: dict = {}
-        self.duration_sum_ms = 0.0
-        self.slow_requests = 0  # over 1s
+        # Requests are counted on the event loop, activity events in worker
+        # threads.
+        self._lock = threading.Lock()
+        self._requests: Counter = Counter()
+        self._buckets: Counter = Counter()
+        self._seconds: Counter = Counter()
+        self._events: Counter = Counter()
 
-    def record(self, status_code: int, duration_ms: float) -> None:
-        self.requests += 1
-        self.duration_sum_ms += duration_ms
-        bucket = f"{status_code // 100}xx"
-        self.by_status[bucket] = self.by_status.get(bucket, 0) + 1
-        if status_code >= 500:
-            self.errors += 1
-        if duration_ms > 1000:
-            self.slow_requests += 1
+    def record(self, method: str, route: str, status_code: int, seconds: float) -> None:
+        with self._lock:
+            self._requests[method, route, status_code] += 1
+            self._seconds[method, route] += seconds
+            for bound in BUCKETS:
+                if seconds <= bound:
+                    self._buckets[method, route, bound] += 1
 
-    def snapshot(self) -> dict:
-        return {
-            "requests_total": self.requests,
-            "errors_total": self.errors,
-            "by_status": dict(self.by_status),
-            "avg_duration_ms": round(self.duration_sum_ms / self.requests, 1) if self.requests else 0,
-            "slow_requests_total": self.slow_requests,
-        }
+    def count_event(self, name: str) -> None:
+        with self._lock:
+            self._events[name] += 1
+
+    def render(self) -> str:
+        # Each worker process counts for itself and a scrape reaches any one
+        # of them. The label keeps their series apart; without it a counter
+        # would seem to jump backwards.
+        worker = f'worker="{os.getpid()}"'
+        with self._lock:
+            requests, buckets = dict(self._requests), dict(self._buckets)
+            seconds, events = dict(self._seconds), dict(self._events)
+
+        out = ["# TYPE http_requests_total counter"]
+        for (method, route, status), n in sorted(requests.items()):
+            out.append(
+                f'http_requests_total{{{worker},method="{method}",route="{route}",status="{status}"}} {n}'
+            )
+        out.append("# TYPE http_request_duration_seconds histogram")
+        for (method, route), total in sorted(seconds.items()):
+            labels = f'{worker},method="{method}",route="{route}"'
+            count = sum(n for (m, r, _), n in requests.items() if (m, r) == (method, route))
+            for bound in BUCKETS:
+                n = buckets.get((method, route, bound), 0)
+                out.append(f'http_request_duration_seconds_bucket{{{labels},le="{bound}"}} {n}')
+            out.append(f'http_request_duration_seconds_bucket{{{labels},le="+Inf"}} {count}')
+            out.append(f"http_request_duration_seconds_sum{{{labels}}} {total:.6f}")
+            out.append(f"http_request_duration_seconds_count{{{labels}}} {count}")
+        out.append("# TYPE activity_events_total counter")
+        for name, n in sorted(events.items()):
+            out.append(f'activity_events_total{{{worker},event="{name}"}} {n}')
+        return "\n".join(out) + "\n"
 
 
 metrics = Metrics()
+
+
+def _route_of(request: Request) -> str:
+    # The pattern, not the path: one series per activity id would grow
+    # without limit, and so would one per address a scanner makes up.
+    return getattr(request.scope.get("route"), "path", None) or "unmatched"
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
@@ -159,12 +196,12 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                     "duration_ms": round(duration_ms, 1),
                 },
             )
-            metrics.record(500, duration_ms)
+            metrics.record(request.method, _route_of(request), 500, duration_ms / 1000)
             request_id_var.reset(token)
             raise
 
         duration_ms = (time.perf_counter() - started) * 1000
-        metrics.record(status_code, duration_ms)
+        metrics.record(request.method, _route_of(request), status_code, duration_ms / 1000)
 
         response.headers["X-Request-ID"] = request_id
         # Server-Timing shows up in browser devtools, so a slow endpoint is

@@ -14,7 +14,7 @@ from fastapi import FastAPI, Header, HTTPException, Request  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
-from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
@@ -226,8 +226,8 @@ def ready():
 
 @app.get("/metrics", include_in_schema=False)
 def metrics_endpoint(authorization: str = Header(default="")):
-    """Per-process counters. Resets on restart, which is fine for a scrape
-    target - the collector computes rates from the deltas.
+    """Counters and latencies for Prometheus. They reset on restart, which a
+    scraper expects: it works from the differences.
 
     Always closed in production without METRICS_TOKEN: request counts, error
     totals and latency are operational intelligence, and an open endpoint
@@ -239,7 +239,9 @@ def metrics_endpoint(authorization: str = Header(default="")):
         matches = secrets.compare_digest(authorization.encode(), expected.encode())
         if not settings.metrics_token or not matches:
             raise HTTPException(status_code=404, detail="Not found")
-    return metrics.snapshot()
+    return PlainTextResponse(
+        metrics.render(), media_type="text/plain; version=0.0.4; charset=utf-8"
+    )
 
 
 # --- frontend -------------------------------------------------------------
