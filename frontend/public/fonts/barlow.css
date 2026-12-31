@@ -1,0 +1,7 @@
+/* Served from this origin because the CSP allows no other font source, and so
+   that no visitor's address is sent to a font host. Licence: OFL.txt. */
+@font-face { font-family: "Barlow"; font-weight: 400; font-display: swap; src: url("barlow-400.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; font-display: swap; src: url("barlow-500.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-display: swap; src: url("barlow-600.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url("barlow-condensed-700.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 800; font-display: swap; src: url("barlow-condensed-800.woff2") format("woff2"); }

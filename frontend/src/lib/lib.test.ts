@@ -95,7 +95,7 @@ test("a pace suggestion says how personal its threshold is", () => {
   const pace = { rpe: 7, via: "pace" as const, basis: { intensity: 0.9, threshold_pace: 5 } };
   const threshold = { threshold_pace_min_per_km: 5, qualifying_sessions: 0, based_on: null, is_default: true, lookback_days: 90 };
   expect(describeSuggestion(pace, "run", aUser(), { run: { ...threshold, source: "default" } }))
-    .toBe("0.90× your 5:00/km threshold · typical value — not personalised yet");
+    .toBe("0.90× your 5:00/km threshold · typical value, not personalised yet");
 });
 
 test("the reset token leaves the address bar as it is read", () => {

@@ -32,10 +32,10 @@ function DeletionBanner({ requestedAt, onCancel }: { requestedAt: string; onCanc
   const when = new Date(requestedAt);
   when.setDate(when.getDate() + GRACE_DAYS);
   return (
-    <div className="deletion-banner">
-      <span>⚠️ This account and all its data will be <b>permanently deleted on {when.toLocaleDateString()}</b>.</span>
-      <button className="btn-ghost" style={{ padding: "8px 18px", fontSize: 13 }} onClick={onCancel}>Cancel deletion</button>
-    </div>
+    <div className="deletion-banner"><div className="wrap">
+      <span>This account and all its data will be <b>permanently deleted on {when.toLocaleDateString()}</b>.</span>
+      <button className="text-btn" onClick={onCancel}>Cancel deletion</button>
+    </div></div>
   );
 }
 
@@ -100,7 +100,6 @@ export function Dashboard({ me, onMeChange, onLogout }: Props) {
   const [modal, setModal] = useState<OpenModal | null>(null);
   const [sheet, setSheet] = useState<{ activity: Activity; top: number; left: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [section, setSection] = useState<SectionId>("overview-top");
   const weekly = data?.weekly ?? [];
 
   const openLog = (editing: Activity | null = null) => setModal({ name: "log", editing });
@@ -148,26 +147,21 @@ export function Dashboard({ me, onMeChange, onLogout }: Props) {
   };
 
   const cancel = () => {
-    cancelDeletion().then((next) => { onMeChange(next); toast("Deletion cancelled — welcome back"); }, toastError);
+    cancelDeletion().then((next) => { onMeChange(next); toast("Deletion cancelled. Welcome back"); }, toastError);
   };
 
   return (
     <div id="app-view">
-      <header className="app-bar">
-        <div className="bar-left">
-          <Logo />
-          <div className="bar-nav">
-            {SECTIONS.map(([id, label]) => (
-              <button key={id} className={id === section ? "on" : ""} onClick={() => { setSection(id); scrollTo(id); }}>{label}</button>
-            ))}
-          </div>
-        </div>
+      <header className="app-bar band"><div className="wrap bar-inner">
+        <Logo />
+        <nav className="bar-nav" aria-label="On this page">
+          {SECTIONS.map(([id, label]) => <button key={id} onClick={() => scrollTo(id)}>{label}</button>)}
+        </nav>
         <div className="bar-right">
           <ThemeSwitch />
-          <button className="bar-btn" onClick={() => openLog()}><Icon name="plus" className="sm" /><span className="btn-label"> Log activity</span></button>
-          <button className="round-btn" title="Quick add (N)" onClick={() => openLog()}><Icon name="plus" className="sm" /></button>
+          <button className="bar-btn" title="Log activity (N)" onClick={() => openLog()}><Icon name="plus" /> Log activity</button>
           <div className="menu-wrap">
-            <div className="avatar" role="button" aria-label="Account menu" onClick={(e) => { e.stopPropagation(); setMenuOpen(!menuOpen); }}>{initialOf(me.name)}</div>
+            <button className="avatar" aria-label="Account menu" aria-expanded={menuOpen} onClick={(e) => { e.stopPropagation(); setMenuOpen(!menuOpen); }}>{initialOf(me.name)}</button>
             {menuOpen && (
               <div className="menu">
                 <div className="mhead"><b>{me.name}</b><span>{me.email}</span></div>
@@ -180,70 +174,63 @@ export function Dashboard({ me, onMeChange, onLogout }: Props) {
             )}
           </div>
         </div>
-      </header>
+      </div></header>
 
-      <div className="dash">
-        <div>{me.delete_requested_at && <DeletionBanner requestedAt={me.delete_requested_at} onCancel={cancel} />}</div>
+      {me.delete_requested_at && <DeletionBanner requestedAt={me.delete_requested_at} onCancel={cancel} />}
+      <ProfileHero me={me} summary={data?.summary} streak={data?.streak} status={data?.status} activities={activities} />
 
-        <ProfileHero me={me} summary={data?.summary} streak={data?.streak} activities={activities} />
-
+      <main className="wrap">
         <section className="sec">
           <div className="sec-head">
-            <h2>This week <span className="live-dot" /></h2>
-            <span className="sub">Monday to Sunday, recomputed on every save</span>
+            <h2>This week</h2>
+            <span className="sub">Monday to Sunday</span>
           </div>
           <div className="grid-3">
             <GoalsCard goals={goals} activities={activities} loaded={data !== null} onEdit={openGoals} />
             <TotalsCard weekly={weekly} />
             <StatusCard status={data?.status} />
           </div>
-          <div className="card" style={{ marginTop: 18 }}>
-            <div className="card-pad">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                <div className="card-title" style={{ margin: 0 }}>Training volume</div>
-                <span className="range-row">
-                  {[4, 8, 12].map((n) => (
-                    <button key={n} className={n === weeks ? "on" : ""} onClick={() => void changeWeeks(n)}>{n}w</button>
-                  ))}
-                </span>
-              </div>
-              <VolumeChart weekly={weekly} />
+          <div className="chart-head">
+            <h3>Distance and load</h3>
+            <div className="range-row">
+              {[4, 8, 12].map((n) => (
+                <button key={n} className={n === weeks ? "on" : ""} aria-pressed={n === weeks} onClick={() => void changeWeeks(n)}>{n}w</button>
+              ))}
             </div>
           </div>
+          <VolumeChart weekly={weekly} />
         </section>
 
-        <Feed activities={activities} loaded={data !== null} me={me} onLog={() => openLog()}
+        <Feed activities={activities} loaded={data !== null}
           total={data?.summary.total_activities ?? 0} onLoadOlder={loadOlder}
           onEdit={openLog} onDelete={(activity) => setModal({ name: "delete-session", activity })} onMenu={openSheet} />
 
         <section className="sec" id="insights-top">
           <div className="sec-head">
             <h2>Records &amp; consistency</h2>
-            <span className="sub">Updated automatically from your history</span>
+            <span className="sub">Worked out from your history</span>
           </div>
           <div className="grid-3">
             <RecordsCard records={data?.records} races={data?.races} />
             <CalendarCard activities={activities} />
             <RecentCard activities={activities} />
           </div>
-          <div className="card explainer">
-            <div className="card-pad">
-              <h4>Reading your training load</h4>
-              <p>Load is duration multiplied by perceived effort, summed each week — the session-RPE method, which works the same for a long run, a gym session or a football match. A steady rise of roughly ten percent a week is a sustainable build; three sharp weeks in a row is usually how injuries start. Flat load with improving pace means fitness is arriving, and that's the block worth repeating.</p>
-            </div>
+          <div className="explainer">
+            <h3>Reading your training load</h3>
+            <p>Load is duration multiplied by how hard it felt, added up each week. It works the same for a long run, a gym session or a football match. A steady rise of about ten percent a week is a sustainable build. Three sharp weeks in a row is usually how injuries start. Flat load with improving pace means the fitness is arriving, and that's the block worth repeating.</p>
           </div>
         </section>
-      </div>
+      </main>
 
       <Footer>
         <div className="foot-col">
-          <h5>Dashboard</h5>
-          {SECTIONS.map(([id, label]) => <span key={id} onClick={() => scrollTo(id)}>{label}</span>)}
-          <span onClick={() => openLog()}>Log a session</span>
+          <h3>Dashboard</h3>
+          {SECTIONS.map(([id, label]) => <button key={id} onClick={() => scrollTo(id)}>{label}</button>)}
+          <button onClick={() => openLog()}>Log a session</button>
         </div>
         <div className="foot-col">
-          <h5>Account</h5>
-          <span onClick={openGoals}>Weekly goals</span><span onClick={openDeleteAccount}>Delete account</span><span onClick={onLogout}>Log out</span>
+          <h3>Account</h3>
+          <button onClick={openGoals}>Weekly goals</button><button onClick={openDeleteAccount}>Delete account</button><button onClick={onLogout}>Log out</button>
         </div>
       </Footer>
 
@@ -260,7 +247,7 @@ export function Dashboard({ me, onMeChange, onLogout }: Props) {
           onMeChange(next);
           closeModal();
           const max = estimatedMaxHr(next);
-          toast(max ? `Profile saved — max HR ~${max.value} bpm` : "Profile saved");
+          toast(max ? `Profile saved, max HR ~${max.value} bpm` : "Profile saved");
         }} />
       )}
       {modal?.name === "delete-session" && (

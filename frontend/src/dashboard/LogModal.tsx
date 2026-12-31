@@ -93,7 +93,7 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
     try {
       if (editing) await updateActivity(editing.id, payload);
       else await createActivity(payload, attempt.current.key);
-      onSaved(editing ? "Session updated" : "Session logged 💪");
+      onSaved(editing ? "Session updated" : "Session logged");
     } catch (e) {
       setError(messageOf(e));
       setSaving(false);
@@ -122,20 +122,20 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
       <div className="cat-pick">
         {CATEGORY_IDS.map((c) => (
           <button key={c} className={c === category ? "on" : ""} aria-pressed={c === category} onClick={() => pickCategory(c)}>
-            <span className="ci"><Icon name={CATEGORIES[c].icon} /></span>{CATEGORIES[c].label}
+            {CATEGORIES[c].label}
           </button>
         ))}
       </div>
       <div className="sport-pick">
         {sportsIn(category).map((s) => (
           <button key={s} className={s === sport ? "on" : ""} aria-pressed={s === sport} onClick={() => setSport(s)}>
-            <span className="ti"><Icon name={SPORTS[s].icon} /></span>{SPORTS[s].label}
+            <Icon name={SPORTS[s].icon} />{SPORTS[s].label}
           </button>
         ))}
       </div>
 
       {!editing && (
-        <div className="rpe-suggest hint">
+        <div className="hint-box">
           <Icon name="clipboard" />
           <span>Recorded it on a watch? Import the <b>GPX</b> or <b>FIT</b> file.<br />
             <small>If the file doesn't name a sport, it is saved as {meta(sport).label}.</small>
@@ -149,7 +149,7 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
         </div>
       )}
 
-      <div className="mgrid" style={{ marginTop: 14 }}>
+      <div className="mgrid">
         {needsDistance && (
           <div><label htmlFor="m-dist">Distance (km)</label>
             <NumberField id="m-dist" inputRef={distanceInput} value={distance} onChange={setDistance} min={0} max={1000} step={0.5} placeholder="5.0" />
@@ -160,7 +160,7 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
         </div>
       </div>
 
-      <label style={{ marginTop: 14 }}>Effort (RPE)</label>
+      <label>Effort (RPE)</label>
       <div className="rpe-row" role="group" aria-label="Effort (RPE)">
         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
           <button key={n} className={n === rpe ? "on" : ""} aria-pressed={n === rpe} onClick={() => setRpe(n)}>{n}</button>
@@ -169,7 +169,7 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
       <div className="rpe-hint">{rpe ? RPE_HINTS[rpe] : "How hard did it feel?"}</div>
 
       {suggestion && suggestion.rpe !== rpe && (
-        <div className="rpe-suggest">
+        <div className="hint-box">
           <Icon name={suggestion.via === "hr" ? "heart" : "trend"} />
           <span>{suggestion.via === "hr" ? "Heart rate" : "Pace"} suggests <b>RPE {suggestion.rpe}</b><br />
             <small>{describeSuggestion(suggestion, sport, me, thresholds)}</small>
@@ -180,22 +180,22 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
       {/* A duration-only sport has no pace to judge by, so without heart rate
           there is nothing to suggest: offer the wearable route instead. */}
       {!suggestion && !needsDistance && !estimatedMaxHr(me) && (
-        <div className="rpe-suggest hint">
+        <div className="hint-box">
           <Icon name="heart" /><span>Wearing a monitor? Add your heart-rate profile and we'll suggest an effort score.</span>
           <button onClick={onOpenProfile}>Set up</button>
         </div>
       )}
 
-      <div className="mgrid" style={{ marginTop: 8 }}>
-        <div><label htmlFor="m-hr">Avg heart rate <span className="opt">optional</span></label>
-          <NumberField id="m-hr" value={hr} onChange={setHr} min={30} max={230} step={1} placeholder="bpm" />
+      <div className="mgrid">
+        <div><label htmlFor="m-hr">Avg heart rate</label>
+          <NumberField id="m-hr" value={hr} onChange={setHr} min={30} max={230} step={1} placeholder="bpm, optional" />
         </div>
         <div><label htmlFor="m-date">Date</label>
           <input id="m-date" type="date" value={date} max={localDate()} onChange={(e) => setDate(e.target.value)} />
         </div>
       </div>
 
-      <label htmlFor="m-notes" style={{ marginTop: 12 }}>Notes</label>
+      <label htmlFor="m-notes">Notes</label>
       <input id="m-notes" value={notes} placeholder="optional" maxLength={500} onChange={(e) => setNotes(e.target.value)} />
 
       <div className="error-msg" role="alert">{error}</div>

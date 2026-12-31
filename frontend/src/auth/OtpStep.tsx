@@ -74,8 +74,8 @@ export function OtpStep({ email, sendOnOpen, onVerified }: Props) {
 
   return (
     <div>
-      <p style={{ marginTop: 18, fontSize: 15, fontWeight: 600 }}>Verify your email</p>
-      <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 6 }}>We sent a 6-digit code to your email. It expires in 10 minutes.</p>
+      <h1>Verify your email</h1>
+      <p className="muted">We sent a 6-digit code to your email. It expires in 10 minutes.</p>
       <div className="otp-row">
         {digits.map((digit, i) => (
           <input key={i} className="otp-box" maxLength={1} inputMode="numeric" aria-label={`Digit ${i + 1}`}

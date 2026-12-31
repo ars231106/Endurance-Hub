@@ -5,8 +5,6 @@ import type { Token } from "../api/types";
 import { missingRules } from "../lib/password";
 import { PasswordField } from "./PasswordField";
 
-const heading = { marginTop: 18, fontSize: 15, fontWeight: 600 };
-
 export function ForgotStep({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
   const [email, setEmail] = useState(initialEmail);
   const [error, setError] = useState("");
@@ -26,8 +24,8 @@ export function ForgotStep({ initialEmail, onBack }: { initialEmail: string; onB
 
   return (
     <div>
-      <p style={heading}>Reset your password</p>
-      <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 6 }}>We'll email you a link. It works once and expires in 30 minutes.</p>
+      <h1>Reset your password</h1>
+      <p className="muted">We'll email you a link. It works once and expires in 30 minutes.</p>
       <label htmlFor="forgot-email">Email</label>
       <input id="forgot-email" ref={input} type="email" autoComplete="username" placeholder="you@example.com"
         value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -67,7 +65,7 @@ export function ResetStep({ token, onReset, onDeadLink }: ResetProps) {
 
   return (
     <div>
-      <p style={heading}>Choose a new password</p>
+      <h1>Choose a new password</h1>
       <form autoComplete="on" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <PasswordField id="reset-password" label="New password" placeholder="new password" choosing
           value={password} onChange={setPassword} inputRef={input} />

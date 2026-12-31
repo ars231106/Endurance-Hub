@@ -3,7 +3,7 @@ import { accessToken, setSessionExpiredHandler } from "./api/client";
 import { getMe, logout } from "./api/endpoints";
 import type { User } from "./api/types";
 import { Auth, type AuthHandle } from "./auth/Auth";
-import { Backdrop, Toasts } from "./components/chrome";
+import { Toasts } from "./components/chrome";
 import { Dashboard } from "./dashboard/Dashboard";
 import { Landing } from "./landing/Landing";
 import { rememberedEmail } from "./lib/session";
@@ -49,7 +49,6 @@ export function App({ resetToken }: { resetToken: string | null }) {
 
   return (
     <>
-      <Backdrop />
       {me ? (
         <Dashboard me={me} onMeChange={setMe} onLogout={() => { logout(); showLanding(); }} />
       ) : (
