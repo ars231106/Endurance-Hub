@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa
 from app.api.activities import router as activities_router  # noqa: E402
 from app.api.analytics import router as analytics_router  # noqa: E402
 from app.api.auth import router as auth_router  # noqa: E402
+from app.api.imports import router as imports_router  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.databases.database import SessionLocal  # noqa: E402
 from app.domain.account import IllegalTransition  # noqa: E402
@@ -48,6 +49,7 @@ from app.services.activity_service import (  # noqa: E402
     InvalidActivity,
     StaleActivity,
 )
+from app.services.import_service import ImportNotFound  # noqa: E402
 
 configure_logging()
 log = logging.getLogger(__name__)
@@ -145,7 +147,7 @@ app.add_middleware(RequestContextMiddleware)
 # frontend and any deployed client already call). Adding a version prefix
 # is only safe if the unversioned paths keep working, so this is the
 # migration, not a breaking change. A future /v2 can diverge freely.
-for _router in (auth_router, activities_router, analytics_router):
+for _router in (auth_router, activities_router, imports_router, analytics_router):
     app.include_router(_router, prefix="/v1")
     app.include_router(_router, include_in_schema=False)
 
@@ -157,6 +159,7 @@ _SERVICE_ERRORS = {
     StaleActivity: (412, "This activity was modified elsewhere. Reload and try again."),
     InvalidActivity: (422, None),
     IllegalTransition: (400, None),
+    ImportNotFound: (404, "Import not found"),
 }
 
 

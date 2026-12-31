@@ -12,6 +12,7 @@ from sqlalchemy import engine_from_config, pool, text
 from app.config import settings
 from app.models.activity import Activity  # noqa: F401 - registers the table
 from app.models.base import Base
+from app.models.import_job import ImportJob  # noqa: F401 - registers the table
 from app.models.otp import EmailOTP  # noqa: F401 - registers the table
 from app.models.password_reset import PasswordReset  # noqa: F401 - registers the table
 from app.models.revoked_token import RevokedToken  # noqa: F401 - registers the table

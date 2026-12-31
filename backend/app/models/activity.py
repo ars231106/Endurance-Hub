@@ -44,6 +44,10 @@ class Activity(Base):
     avg_hr = Column(Integer, nullable=True)
     date = Column(Date, nullable=False, default=date_type.today, index=True)
     notes = Column(String, nullable=True)
+    # Where an imported session came from, and its identity there. Both are
+    # null for one typed in by hand.
+    source = Column(String, nullable=True)
+    external_id = Column(String, nullable=True)
 
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     # Bumped by the ORM on update; used as the ETag source for optimistic
@@ -72,4 +76,11 @@ class Activity(Base):
         # Every analytics query filters on user_id and ranges or orders on
         # date; this serves both in one pass.
         Index("ix_activities_user_date", "user_id", "date"),
+        # A retried import must not log the session twice. Nulls count as
+        # different from each other, so typed sessions are unaffected.
+        Index(
+            "uq_activities_user_source_external",
+            "user_id", "source", "external_id",
+            unique=True,
+        ),
     )

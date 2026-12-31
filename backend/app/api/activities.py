@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 from app.api.analytics import threshold_estimates
 from app.dependencies import get_current_user, get_uow, local_today
-from app.domain.rpe import Athlete, suggest_rpe
 from app.domain.rpe import Session as TrainingSession
+from app.domain.rpe import suggest_rpe
 from app.domain.sports import DISTANCE_SPORTS
 from app.models.user import User
 from app.repositories.activities import MAX_ID
@@ -19,6 +19,7 @@ from app.schemas.activity_schemas import (
     RpeSuggestion,
 )
 from app.services import activity_service, idempotency, rate_limit
+from app.services.import_service import athlete_of
 from app.unit_of_work import UnitOfWork
 
 router = APIRouter(prefix="/activities", tags=["activities"])
@@ -101,15 +102,9 @@ def suggest_session_rpe(
     if payload.activity_type in DISTANCE_SPORTS and payload.distance_km and payload.duration_min:
         estimates = threshold_estimates(uow, current_user, today)
         pace = estimates[payload.activity_type]["threshold_pace_min_per_km"]
-    birth_year = current_user.birth_year
     return suggest_rpe(
         TrainingSession(payload.duration_min, payload.distance_km, payload.avg_hr),
-        Athlete(
-            age=today.year - birth_year if birth_year else None,
-            recorded_max_hr=current_user.max_hr,
-            resting_hr=current_user.resting_hr,
-            threshold_pace=pace,
-        ),
+        athlete_of(current_user, today, pace),
     )
 
 
