@@ -6,7 +6,8 @@ import pytest
 from fake_redis import FakeRedis
 
 from app.api import analytics
-from app.services import cache, idempotency, rate_limit
+from app.domain.events import ActivityLogged
+from app.services import cache, idempotency, observers, rate_limit
 
 RUN = {"activity_type": "run", "distance_km": 5, "duration_min": 30, "rpe": 6}
 
@@ -47,7 +48,7 @@ def test_an_answer_computed_before_a_write_is_not_served_after_it(verified_user,
 
     def slow_compute():
         # The write lands after this request read the database.
-        analytics.invalidate_user_cache(Athlete.id)
+        observers.bus.publish(ActivityLogged(Athlete.id, 1))
         return "old"
 
     assert analytics._cached(Athlete, "summary", slow_compute) == "old"
@@ -62,7 +63,7 @@ def test_one_users_write_leaves_the_others_cached(redis):
         id = 11
 
     analytics._cached(B, "summary", lambda: "kept")
-    analytics.invalidate_user_cache(A.id)
+    observers.bus.publish(ActivityLogged(A.id, 1))
     assert analytics._cached(B, "summary", lambda: "recomputed") == "kept"
 
 

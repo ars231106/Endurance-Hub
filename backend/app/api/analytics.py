@@ -19,33 +19,17 @@ from datetime import date, timedelta
 from typing import Any, Callable, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import and_, case, func
-from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.constants import (
-    RIEGEL_EXPONENT,
-    RIEGEL_MAX_FACTOR,
-    THRESHOLD_LOOKBACK_DAYS,
-    THRESHOLD_MIN_MINUTES,
-    THRESHOLD_SHORT_MIN_MINUTES,
-    THRESHOLD_TARGET_MINUTES,
-)
-from app.databases.database import get_db
-from app.dependencies import get_current_user, local_today
+from app.dependencies import get_current_user, get_uow, local_today
 from app.domain.metrics import METRICS, WINDOW_DAYS, TrainingHistory
-from app.domain.sports import DISTANCE_SPORTS
-from app.models.activity import Activity
+from app.domain.pacing import LOOKBACK_DAYS, race_predictions, threshold_paces
+from app.domain.streaks import streaks
 from app.models.user import User
 from app.services import cache
+from app.unit_of_work import UnitOfWork
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
-
-
-# A session only counts as "distance based" when it actually recorded
-# distance. Mirrors the old `if a.distance_km` truthiness check, which
-# excluded both NULL and 0.
-HAS_DISTANCE = and_(Activity.distance_km.isnot(None), Activity.distance_km > 0)
 
 
 def _cached(user: User, name: str, compute: Callable[[], Any], **params) -> Any:
@@ -76,70 +60,21 @@ def _cached(user: User, name: str, compute: Callable[[], Any], **params) -> Any:
     return value
 
 
-def invalidate_user_cache(user_id: int) -> None:
-    """Called after any write to a user's activities."""
-    cache.new_generation(f"analytics:{user_id}")
-
-
-def _base(db: Session, user: User):
-    return db.query(Activity).filter(Activity.user_id == user.id)
-
-
 # --- summary --------------------------------------------------------------
 
 @router.get("/summary")
-def summary(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def summary(uow: UnitOfWork = Depends(get_uow), current_user: User = Depends(get_current_user)):
     def compute():
-        # One query, one row back. Conditional sums let the distance-only
-        # and all-sports figures be computed in a single pass rather than
-        # two queries or two Python loops.
-        distance_km = case((HAS_DISTANCE, Activity.distance_km), else_=0.0)
-        distance_min = case((HAS_DISTANCE, Activity.duration_min), else_=0.0)
-        is_distance = case((HAS_DISTANCE, 1), else_=0)
-
-        row = (
-            db.query(
-                func.count(Activity.id),
-                func.sum(Activity.duration_min),
-                func.sum(Activity.rpe),
-                func.sum(distance_km),
-                func.sum(distance_min),
-                func.max(case((HAS_DISTANCE, Activity.distance_km), else_=None)),
-                func.sum(is_distance),
-            )
-            .filter(Activity.user_id == current_user.id)
-            .one()
-        )
-
-        total, total_min, total_rpe, total_km, dist_min, longest_km, dist_sessions = row
-        total = total or 0
-        if not total:
-            return {
-                "total_activities": 0,
-                "total_distance_km": 0,
-                "total_duration_min": 0,
-                "avg_pace_min_per_km": None,
-                "avg_rpe": None,
-                "longest_activity_km": 0,
-                "distance_sessions": 0,
-                "other_sessions": 0,
-            }
-
-        total_km = float(total_km or 0)
-        dist_min = float(dist_min or 0)
-        dist_sessions = int(dist_sessions or 0)
-
+        t = uow.activities.totals(current_user.id)
         return {
-            "total_activities": total,
-            "total_distance_km": round(total_km, 2),
-            "total_duration_min": round(float(total_min or 0), 1),
-            # Pace divides only the time spent covering distance, otherwise
-            # a gym session would drag the average pace down.
-            "avg_pace_min_per_km": round(dist_min / total_km, 2) if total_km else None,
-            "avg_rpe": round(float(total_rpe or 0) / total, 1),
-            "longest_activity_km": round(float(longest_km or 0), 2),
-            "distance_sessions": dist_sessions,
-            "other_sessions": total - dist_sessions,
+            "total_activities": t.sessions,
+            "total_distance_km": round(t.km, 2),
+            "total_duration_min": round(t.minutes, 1),
+            "avg_pace_min_per_km": round(t.distance_minutes / t.km, 2) if t.km else None,
+            "avg_rpe": round(t.rpe_sum / t.sessions, 1) if t.sessions else None,
+            "longest_activity_km": round(t.longest_km, 2),
+            "distance_sessions": t.distance_sessions,
+            "other_sessions": t.sessions - t.distance_sessions,
         }
 
     return _cached(current_user, "summary", compute)
@@ -150,7 +85,7 @@ def summary(db: Session = Depends(get_db), current_user: User = Depends(get_curr
 @router.get("/weekly")
 def weekly(
     weeks: int = 8,
-    db: Session = Depends(get_db),
+    uow: UnitOfWork = Depends(get_uow),
     current_user: User = Depends(get_current_user),
     today: date = Depends(local_today),
 ):
@@ -161,47 +96,19 @@ def weekly(
         this_monday = today - timedelta(days=today.weekday())
         window_start = this_monday - timedelta(weeks=weeks - 1)
 
-        # Group by day in SQL, then fold days into weeks in Python. Date
-        # truncation to a week is dialect-specific (date_trunc on Postgres,
-        # strftime on SQLite); grouping by plain date is portable and still
-        # returns at most a few hundred rows.
-        rows = (
-            db.query(
-                Activity.date,
-                func.count(Activity.id),
-                func.sum(case((HAS_DISTANCE, Activity.distance_km), else_=0.0)),
-                func.sum(Activity.duration_min),
-                func.sum(Activity.duration_min * Activity.rpe),
-            )
-            .filter(Activity.user_id == current_user.id, Activity.date >= window_start)
-            .group_by(Activity.date)
-            .all()
-        )
-
-        by_day = {
-            r[0]: {
-                "activities": r[1] or 0,
-                "distance_km": float(r[2] or 0),
-                "duration_min": float(r[3] or 0),
-                # Training load = duration x RPE (the "session-RPE" method
-                # from sports science). It works for every sport, which is
-                # why it - not distance - is the headline metric.
-                "training_load": float(r[4] or 0),
-            }
-            for r in rows
-        }
+        by_day = uow.activities.by_day(current_user.id, window_start)
 
         buckets = []
-        for i in range(weeks - 1, -1, -1):
-            week_start = this_monday - timedelta(weeks=i)
+        for i in range(weeks):
+            week_start = window_start + timedelta(weeks=i)
             days = [week_start + timedelta(days=d) for d in range(7)]
             found = [by_day[d] for d in days if d in by_day]
             buckets.append({
                 "week_start": week_start.isoformat(),
-                "activities": sum(f["activities"] for f in found),
-                "distance_km": round(sum(f["distance_km"] for f in found), 2),
-                "duration_min": round(sum(f["duration_min"] for f in found), 1),
-                "training_load": round(sum(f["training_load"] for f in found)),
+                "activities": sum(f.sessions for f in found),
+                "distance_km": round(sum(f.km for f in found), 2),
+                "duration_min": round(sum(f.minutes for f in found), 1),
+                "training_load": round(sum(f.load for f in found)),
             })
         return buckets
 
@@ -210,7 +117,7 @@ def weekly(
 
 # --- records --------------------------------------------------------------
 
-def _as_record(a: Optional[Activity]) -> Optional[dict]:
+def _as_record(a: Optional[Any]) -> Optional[dict]:
     if a is None:
         return None
     return {
@@ -224,30 +131,12 @@ def _as_record(a: Optional[Activity]) -> Optional[dict]:
 
 
 @router.get("/records")
-def records(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def records(uow: UnitOfWork = Depends(get_uow), current_user: User = Depends(get_current_user)):
     def compute():
-        # Three ORDER BY ... LIMIT 1 queries. Each returns a single row and
-        # rides the (user_id, date) index, instead of sorting the whole
-        # history in Python.
-        base = _base(db, current_user)
-
-        longest_distance = (
-            base.filter(HAS_DISTANCE).order_by(Activity.distance_km.desc()).first()
-        )
-        # Longest session spans every sport - a three-hour match counts.
-        longest_duration = base.order_by(Activity.duration_min.desc()).first()
-        # Best pace only counts efforts of at least 1 km, so a 50 m sprint
-        # cannot claim the record.
-        best_pace = (
-            base.filter(HAS_DISTANCE, Activity.distance_km >= 1)
-            .order_by((Activity.duration_min / Activity.distance_km).asc())
-            .first()
-        )
-
         return {
-            "longest_distance": _as_record(longest_distance),
-            "longest_duration": _as_record(longest_duration),
-            "best_pace": _as_record(best_pace),
+            "longest_distance": _as_record(uow.activities.longest_distance(current_user.id)),
+            "longest_duration": _as_record(uow.activities.longest_duration(current_user.id)),
+            "best_pace": _as_record(uow.activities.best_pace(current_user.id)),
         }
 
     return _cached(current_user, "records", compute)
@@ -257,84 +146,40 @@ def records(db: Session = Depends(get_db), current_user: User = Depends(get_curr
 
 @router.get("/streak")
 def streak(
-    db: Session = Depends(get_db),
+    uow: UnitOfWork = Depends(get_uow),
     current_user: User = Depends(get_current_user),
     today: date = Depends(local_today),
 ):
     def compute():
-        # Only DISTINCT dates are needed, never the activities themselves:
-        # ten sessions on one day are one streak day. This is at most a few
-        # thousand rows even for a decade of daily training.
-        rows = (
-            db.query(Activity.date)
-            .filter(Activity.user_id == current_user.id)
-            .distinct()
-            .order_by(Activity.date)
-            .all()
-        )
-        active_days = [r[0] for r in rows]
-        if not active_days:
-            return {"current_streak": 0, "longest_streak": 0}
-
-        longest = run = 1
-        for prev, curr in zip(active_days, active_days[1:]):
-            run = run + 1 if (curr - prev).days == 1 else 1
-            longest = max(longest, run)
-
-        # Count back from today - or yesterday, so the streak isn't reported
-        # broken at 9am before today's session is logged.
-        day_set = set(active_days)
-        anchor = today if today in day_set else today - timedelta(days=1)
-        current = 0
-        while anchor in day_set:
-            current += 1
-            anchor -= timedelta(days=1)
-
-        return {"current_streak": current, "longest_streak": longest}
+        found = streaks(uow.activities.active_days(current_user.id), today)
+        return {"current_streak": found.current, "longest_streak": found.longest}
 
     return _cached(current_user, "streak", compute, today=today)
 
 
 # --- load metrics ---------------------------------------------------------
 
-def _training_history(db: Session, user: User, today: date) -> TrainingHistory:
-    # One row per day for the window, aggregated in SQL.
-    rows = (
-        db.query(
-            Activity.date,
-            func.sum(Activity.duration_min * Activity.rpe),
-            func.sum(case((HAS_DISTANCE, Activity.distance_km), else_=0.0)),
-        )
-        .filter(
-            Activity.user_id == user.id,
-            Activity.date >= today - timedelta(days=WINDOW_DAYS - 1),
-        )
-        .group_by(Activity.date)
-        .all()
-    )
-    by_day = {day: (float(load or 0), float(km or 0)) for day, load, km in rows}
-    window = [by_day.get(today - timedelta(days=i), (0.0, 0.0)) for i in range(WINDOW_DAYS)]
-
-    # History length needs the earliest date overall, not just the
-    # window - one more cheap aggregate rather than a full scan.
-    earliest = db.query(func.min(Activity.date)).filter(Activity.user_id == user.id).scalar()
-
+def _training_history(uow: UnitOfWork, user: User, today: date) -> TrainingHistory:
+    by_day = uow.activities.by_day(user.id, today - timedelta(days=WINDOW_DAYS - 1))
+    window = [by_day.get(today - timedelta(days=i)) for i in range(WINDOW_DAYS)]
+    # History length needs the earliest date overall, not just the window.
+    earliest = uow.activities.first_day(user.id)
     return TrainingHistory(
-        daily_load=tuple(load for load, _ in window),
-        daily_km=tuple(km for _, km in window),
+        daily_load=tuple(day.load if day else 0.0 for day in window),
+        daily_km=tuple(day.km if day else 0.0 for day in window),
         history_days=(today - earliest).days + 1 if earliest else 0,
     )
 
 
 @router.get("/load-metrics")
 def load_metrics(
-    db: Session = Depends(get_db),
+    uow: UnitOfWork = Depends(get_uow),
     current_user: User = Depends(get_current_user),
     today: date = Depends(local_today),
 ):
     """The dashboard's training-status card. See domain/metrics.py."""
     def compute():
-        history = _training_history(db, current_user, today)
+        history = _training_history(uow, current_user, today)
         acwr = METRICS["acwr"].compute(history)
         monotony = METRICS["monotony"].compute(history)
         return {
@@ -355,159 +200,52 @@ def load_metrics(
 
 # --- thresholds -----------------------------------------------------------
 
-def _riegel_factor(minutes: float) -> float:
-    """How much slower than a short effort's pace the ~60 minute threshold
-    pace is likely to be. You can hold a faster pace for 10 minutes than for
-    an hour, so a short session overstates fitness unless corrected. Capped
-    so a very short sprint cannot produce a wild number."""
-    factor = (THRESHOLD_TARGET_MINUTES / minutes) ** RIEGEL_EXPONENT
-    return min(factor, RIEGEL_MAX_FACTOR)
-
-
-def threshold_estimates(db: Session, current_user: User, today: date) -> Dict[str, dict]:
-    """Estimated threshold pace for every distance sport.
-
-    Threshold pace is roughly the effort you could hold for an hour, and it
-    is the yardstick the RPE suggestion measures a session against.
-
-    Three tiers, best first:
-      personal  - fastest session past this sport's distance/time minimum
-      estimated - fastest shorter effort, corrected via Riegel
-      default   - a generic value, when there is no history at all
-
-    Only the last THRESHOLD_LOOKBACK_DAYS count, so the number tracks
-    current fitness instead of a personal best that may be long gone.
-    Every response says which tier it came from and what it was based on,
-    so the UI can be honest about how much to trust it.
-    """
+def threshold_estimates(uow: UnitOfWork, current_user: User, today: date) -> Dict[str, dict]:
+    """Estimated threshold pace for every distance sport. See domain/pacing.py."""
     def compute():
-        cutoff = today - timedelta(days=THRESHOLD_LOOKBACK_DAYS)
-
-        # The tier logic is per-row and sport-specific, so it stays in
-        # Python - but the query is narrowed to one sport family inside a
-        # 90-day window first, which is a few dozen rows rather than a
-        # lifetime of them.
-        candidates = (
-            db.query(Activity)
-            .filter(
-                Activity.user_id == current_user.id,
-                Activity.date >= cutoff,
-                Activity.activity_type.in_(sorted(DISTANCE_SPORTS)),
-                HAS_DISTANCE,
-                Activity.duration_min >= THRESHOLD_SHORT_MIN_MINUTES,
-            )
-            .all()
-        )
-
-        best_full: Dict[str, tuple] = {}
-        best_short: Dict[str, tuple] = {}
-        counts: Dict[str, int] = {}
-
-        for a in candidates:
-            pace = a.duration_min / a.distance_km
-            min_km = DISTANCE_SPORTS[a.activity_type].threshold_min_km
-
-            if a.duration_min >= THRESHOLD_MIN_MINUTES and a.distance_km >= min_km:
-                counts[a.activity_type] = counts.get(a.activity_type, 0) + 1
-                current = best_full.get(a.activity_type)
-                if current is None or pace < current[0]:
-                    best_full[a.activity_type] = (pace, a)
-            else:
-                # Too short to count directly, but still evidence. Adjust it
-                # to what the same athlete could likely hold for an hour.
-                adjusted = pace * _riegel_factor(a.duration_min)
-                current = best_short.get(a.activity_type)
-                if current is None or adjusted < current[0]:
-                    best_short[a.activity_type] = (adjusted, a, pace)
-
-        def based_on(a, raw_pace=None):
-            info = {
-                "activity_id": a.id,
-                "date": a.date.isoformat(),
-                "distance_km": a.distance_km,
-                "duration_min": a.duration_min,
-            }
-            if raw_pace is not None:
-                info["raw_pace_min_per_km"] = round(raw_pace, 2)
-            return info
-
-        out = {}
-        for sport, rules in DISTANCE_SPORTS.items():
-            if sport in best_full:
-                pace, a = best_full[sport]
-                entry = {
-                    "threshold_pace_min_per_km": round(pace, 2),
-                    "source": "personal",
-                    "qualifying_sessions": counts.get(sport, 0),
-                    "based_on": based_on(a),
-                }
-            elif sport in best_short:
-                adjusted, a, raw = best_short[sport]
-                entry = {
-                    "threshold_pace_min_per_km": round(adjusted, 2),
-                    "source": "estimated",
-                    "qualifying_sessions": 0,
-                    "based_on": based_on(a, raw),
-                    "needs_km": rules.threshold_min_km,
-                    "needs_minutes": THRESHOLD_MIN_MINUTES,
-                }
-            else:
-                entry = {
-                    "threshold_pace_min_per_km": rules.default_threshold_pace,
-                    "source": "default",
-                    "qualifying_sessions": 0,
-                    "based_on": None,
-                    "needs_km": rules.threshold_min_km,
-                    "needs_minutes": THRESHOLD_MIN_MINUTES,
-                }
-
-            # Kept so existing clients don't break now that "source"
-            # carries the real answer.
-            entry["is_default"] = entry["source"] == "default"
-            entry["lookback_days"] = THRESHOLD_LOOKBACK_DAYS
-            out[sport] = entry
-
-        return out
+        since = today - timedelta(days=LOOKBACK_DAYS)
+        return threshold_paces(uow.activities.efforts(current_user.id, since))
 
     return _cached(current_user, "thresholds", compute, today=today)
 
 
 @router.get("/thresholds")
 def thresholds(
-    db: Session = Depends(get_db),
+    uow: UnitOfWork = Depends(get_uow),
     current_user: User = Depends(get_current_user),
     today: date = Depends(local_today),
 ):
-    return threshold_estimates(db, current_user, today)
+    return threshold_estimates(uow, current_user, today)
+
+
+@router.get("/race-predictions")
+def race_times(
+    uow: UnitOfWork = Depends(get_uow),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(local_today),
+):
+    """Expected 5K to marathon times, from recent running."""
+    def compute():
+        since = today - timedelta(days=LOOKBACK_DAYS)
+        return race_predictions(uow.activities.efforts(current_user.id, since))
+
+    return _cached(current_user, "race-predictions", compute, today=today)
 
 
 # --- by sport -------------------------------------------------------------
 
 @router.get("/by-sport")
-def by_sport(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def by_sport(uow: UnitOfWork = Depends(get_uow), current_user: User = Depends(get_current_user)):
     """Totals grouped by sport - powers the per-sport goal tracking."""
     def compute():
-        rows = (
-            db.query(
-                Activity.activity_type,
-                func.count(Activity.id),
-                func.sum(case((HAS_DISTANCE, Activity.distance_km), else_=0.0)),
-                func.sum(Activity.duration_min),
-                func.sum(Activity.duration_min * Activity.rpe),
-            )
-            .filter(Activity.user_id == current_user.id)
-            .group_by(Activity.activity_type)
-            .all()
-        )
-
         return {
             sport: {
-                "activities": count or 0,
-                "distance_km": round(float(km or 0), 2),
-                "duration_min": round(float(minutes or 0), 1),
-                "training_load": round(float(load or 0)),
+                "activities": t.sessions,
+                "distance_km": round(t.km, 2),
+                "duration_min": round(t.minutes, 1),
+                "training_load": round(t.load),
             }
-            for sport, count, km, minutes, load in rows
+            for sport, t in uow.activities.by_sport(current_user.id).items()
         }
 
     return _cached(current_user, "by-sport", compute)
@@ -519,7 +257,7 @@ def by_sport(db: Session = Depends(get_db), current_user: User = Depends(get_cur
 @router.get("/{name}")
 def metric(
     name: str,
-    db: Session = Depends(get_db),
+    uow: UnitOfWork = Depends(get_uow),
     current_user: User = Depends(get_current_user),
     today: date = Depends(local_today),
 ):
@@ -530,7 +268,7 @@ def metric(
         raise HTTPException(status_code=404, detail="Unknown metric")
 
     def compute():
-        value, status = found.compute(_training_history(db, current_user, today))
+        value, status = found.compute(_training_history(uow, current_user, today))
         return {"name": name, "value": value, "status": status}
 
     return _cached(current_user, f"metric-{name}", compute, today=today)

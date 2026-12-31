@@ -42,6 +42,11 @@ from app.observability import (  # noqa: E402
     metrics,
 )
 from app.services import cache  # noqa: E402
+from app.services.activity_service import (  # noqa: E402
+    ActivityNotFound,
+    InvalidActivity,
+    StaleActivity,
+)
 
 configure_logging()
 log = logging.getLogger(__name__)
@@ -143,6 +148,25 @@ for _router in (auth_router, activities_router, analytics_router):
     app.include_router(_router, prefix="/v1")
     app.include_router(_router, include_in_schema=False)
 
+
+# What the services raise, in HTTP's terms. A wrong owner is a 404, not a
+# 403, which would confirm that the session exists.
+_SERVICE_ERRORS = {
+    ActivityNotFound: (404, "Activity not found"),
+    StaleActivity: (412, "This activity was modified elsewhere. Reload and try again."),
+    InvalidActivity: (422, None),
+}
+
+
+async def service_error_handler(request: Request, exc: Exception):
+    status, detail = _SERVICE_ERRORS[type(exc)]
+    return JSONResponse(
+        status_code=status, content=problem(status, detail or str(exc), request=request)
+    )
+
+
+for _error in _SERVICE_ERRORS:
+    app.add_exception_handler(_error, service_error_handler)
 
 # Errors are rendered as RFC 9457 Problem Details, keeping the existing
 # "detail" key so no current client breaks.
