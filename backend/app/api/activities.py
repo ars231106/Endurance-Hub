@@ -6,13 +6,21 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.analytics import invalidate_user_cache
+from app.api.analytics import invalidate_user_cache, threshold_estimates
 from app.databases.database import get_db
 from app.dependencies import get_current_user, local_today
-from app.domain.sports import sport_named
+from app.domain.rpe import Athlete, suggest_rpe
+from app.domain.rpe import Session as TrainingSession
+from app.domain.sports import DISTANCE_SPORTS, sport_named
 from app.models.activity import Activity
 from app.models.user import User
-from app.schemas.activity_schemas import ActivityCreate, ActivityOut, ActivityUpdate
+from app.schemas.activity_schemas import (
+    ActivityCreate,
+    ActivityOut,
+    ActivityUpdate,
+    RpeQuery,
+    RpeSuggestion,
+)
 from app.services import idempotency, rate_limit
 
 router = APIRouter(prefix="/activities", tags=["activities"])
@@ -108,6 +116,32 @@ def create_activity(
         )
     response.headers["ETag"] = _etag(activity)
     return body
+
+
+# POST although it changes nothing: heart rate is health data, and a query
+# string would leave it in every access log along the way.
+@router.post("/suggest-rpe", response_model=Optional[RpeSuggestion])
+def suggest_session_rpe(
+    payload: RpeQuery,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date_type = Depends(local_today),
+):
+    """An effort score to offer while logging a session, or null."""
+    pace = None
+    if payload.activity_type in DISTANCE_SPORTS and payload.distance_km and payload.duration_min:
+        estimates = threshold_estimates(db, current_user, today)
+        pace = estimates[payload.activity_type]["threshold_pace_min_per_km"]
+    birth_year = current_user.birth_year
+    return suggest_rpe(
+        TrainingSession(payload.duration_min, payload.distance_km, payload.avg_hr),
+        Athlete(
+            age=today.year - birth_year if birth_year else None,
+            recorded_max_hr=current_user.max_hr,
+            resting_hr=current_user.resting_hr,
+            threshold_pace=pace,
+        ),
+    )
 
 
 @router.get("", response_model=List[ActivityOut])

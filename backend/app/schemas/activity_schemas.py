@@ -45,6 +45,23 @@ class ActivityUpdate(BaseModel):
         return self
 
 
+class RpeQuery(BaseModel):
+    # Sent while the form is still being typed, so a half-entered value such
+    # as a heart rate of 1 is accepted and only the impossible is rejected.
+    activity_type: str = Field(min_length=1, max_length=50)
+    distance_km: Optional[float] = Field(default=None, gt=0, le=1000)
+    duration_min: Optional[float] = Field(default=None, ge=0.1, le=10080)
+    avg_hr: Optional[float] = Field(default=None, gt=0, le=1000)
+
+
+class RpeSuggestion(BaseModel):
+    rpe: int
+    via: str
+    basis: dict
+
+    model_config = {"from_attributes": True}
+
+
 class ActivityOut(BaseModel):
     id: int
     activity_type: str

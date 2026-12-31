@@ -359,12 +359,7 @@ def _riegel_factor(minutes: float) -> float:
     return min(factor, RIEGEL_MAX_FACTOR)
 
 
-@router.get("/thresholds")
-def thresholds(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-    today: date = Depends(local_today),
-):
+def threshold_estimates(db: Session, current_user: User, today: date) -> Dict[str, dict]:
     """Estimated threshold pace for every distance sport.
 
     Threshold pace is roughly the effort you could hold for an hour, and it
@@ -470,6 +465,15 @@ def thresholds(
         return out
 
     return _cached(current_user, "thresholds", compute, today=today)
+
+
+@router.get("/thresholds")
+def thresholds(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(local_today),
+):
+    return threshold_estimates(db, current_user, today)
 
 
 # --- by sport -------------------------------------------------------------

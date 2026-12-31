@@ -62,7 +62,7 @@ Endurance-Hub/
     ├── app/
     │   ├── main.py            app assembly, CORS, static mount, error handler
     │   ├── constants.py       threshold-estimate tuning
-    │   ├── domain/            sports.py (28-sport registry), metrics.py; no framework imports
+    │   ├── domain/            sports.py (28-sport registry), metrics.py, rpe.py; no framework imports
     │   ├── dependencies.py    get_current_user (OAuth2 bearer → User)
     │   ├── env_loader.py      reads .env without external deps
     │   ├── api/               auth.py, activities.py, analytics.py

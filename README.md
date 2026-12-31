@@ -122,6 +122,7 @@ Merging to `main` deploys automatically. See [docs/DEPLOYMENT.md](docs/DEPLOYMEN
 | POST | `/me/delete` | ✓ | Schedule account deletion (password confirm, 5-day grace) |
 | POST | `/me/cancel-deletion` | ✓ | Cancel a scheduled deletion |
 | POST | `/activities` | ✓ | Log a workout |
+| POST | `/activities/suggest-rpe` | ✓ | Suggest an effort score from heart rate or pace |
 | GET | `/activities` | ✓ | List workouts (paginated, newest first) |
 | GET | `/activities/{id}` | ✓ | Single workout |
 | PUT | `/activities/{id}` | ✓ | Partial update |
