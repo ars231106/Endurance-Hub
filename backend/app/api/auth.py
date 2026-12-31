@@ -30,8 +30,11 @@ from app.services.auth_services import (
     REFRESH,
     create_token_pair,
     decode_token,
-    revoke_all_for_user,
+    end_all_sessions,
+    refresh_token_spent,
     revoke_token,
+    session_ended,
+    spend_refresh_token,
 )
 from app.services.email_service import send_otp_email, send_password_reset_email
 from app.services.otp_service import check_otp, issue_otp, seconds_until_resend_allowed
@@ -159,15 +162,15 @@ def refresh(payload: RefreshRequest, db: Session = Depends(get_db)):
     visible logout instead of indefinite access.
     """
     claims = decode_token(payload.refresh_token, REFRESH)
-    if claims is None:
+    if claims is None or refresh_token_spent(db, claims):
         raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
 
     # The account must still exist and still be usable.
     user = db.query(User).filter(User.email == claims["sub"]).first()
-    if user is None or not user.is_verified:
+    if user is None or not user.is_verified or session_ended(user, claims):
         raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
 
-    revoke_token(claims)
+    spend_refresh_token(db, claims)
     return create_token_pair(user.email)
 
 
@@ -176,6 +179,7 @@ def logout(
     payload: Optional[LogoutRequest] = None,
     claims: dict = Depends(get_current_token_payload),
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     """Ends this session.
 
@@ -190,7 +194,7 @@ def logout(
         # Only this user's own refresh token - a caller must not be able to
         # revoke someone else's session by sending their token.
         if refresh_claims and refresh_claims.get("sub") == current_user.email:
-            revoke_token(refresh_claims)
+            spend_refresh_token(db, refresh_claims)
 
     return {
         "message": "Logged out",
@@ -200,11 +204,14 @@ def logout(
 
 
 @router.post("/logout-all")
-def logout_all(current_user: User = Depends(get_current_user)):
+def logout_all(
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
     """Invalidates every token issued to this account before now."""
-    revoked = revoke_all_for_user(current_user.email)
+    end_all_sessions(current_user)
+    db.commit()
     log.info("logout all devices", extra={"user_id": current_user.id})
-    return {"message": "Logged out on all devices", "immediate": revoked}
+    return {"message": "Logged out on all devices", "immediate": True}
 
 
 # --- password reset -------------------------------------------------------
@@ -253,9 +260,9 @@ def reset_password(payload: PasswordResetConfirm, request: Request, db: Session 
     user.password_hash = hash_password(payload.new_password)
     # Resetting a password almost always means "someone may have had
     # access". Every existing session dies, including the attacker's.
+    end_all_sessions(user)
     user.is_verified = True
     db.commit()
-    revoke_all_for_user(user.email)
 
     log.info("password reset completed", extra={"user_id": user.id})
     return create_token_pair(user.email)
@@ -274,8 +281,8 @@ def change_password(
         raise HTTPException(status_code=401, detail="Current password is incorrect")
 
     current_user.password_hash = hash_password(payload.new_password)
+    end_all_sessions(current_user)
     db.commit()
-    revoke_all_for_user(current_user.email)
 
     # Old sessions are gone, including this one, so issue a fresh pair.
     return create_token_pair(current_user.email)

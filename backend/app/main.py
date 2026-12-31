@@ -55,12 +55,16 @@ def _prepare_database() -> None:
     db = SessionLocal()
     try:
         from app.services.account_service import purge_expired_accounts
+        from app.services.auth_services import purge_revoked_tokens
         from app.services.password_reset_service import purge_expired_resets
 
         purged = purge_expired_accounts(db)
         stale = purge_expired_resets(db)
-        if purged or stale:
-            log.info("startup purge", extra={"accounts": purged, "reset_tokens": stale})
+        revoked = purge_revoked_tokens(db)
+        if purged or stale or revoked:
+            log.info("startup purge", extra={
+                "accounts": purged, "reset_tokens": stale, "revoked_tokens": revoked,
+            })
     except Exception as exc:  # noqa: BLE001 - housekeeping must not block boot
         log.warning("startup purge skipped: %s", exc)
     finally:

@@ -22,6 +22,10 @@ class User(Base):
     # Indexed because purge_expired_accounts filters on it on every login.
     delete_requested_at = Column(DateTime(timezone=True), nullable=True, index=True)
 
+    # Tokens issued before this are dead. Set by a password change and by
+    # "log out all devices"; one value covers any number of sessions.
+    sessions_valid_from = Column(DateTime(timezone=True), nullable=True)
+
     # Optional physiology, used to turn an average heart rate into an
     # effort score. All nullable: the app works fine without a wearable.
     birth_year = Column(Integer, nullable=True)   # max HR is estimated from age

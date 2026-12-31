@@ -53,7 +53,7 @@ def test_round_trip_returns_numeric_times(tokens):
     decoded = tokens.decode(tokens.encode(_claims()))
     assert decoded["sub"] == "a@example.test"
     # Revocation compares these as numbers.
-    assert isinstance(decoded["iat"], int) and isinstance(decoded["exp"], int)
+    assert isinstance(decoded["iat"], (int, float)) and isinstance(decoded["exp"], int)
 
 
 def test_accepts_a_standard_token_from_elsewhere(tokens):

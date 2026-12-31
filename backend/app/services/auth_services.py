@@ -13,18 +13,26 @@ client's next refresh fails - turning silent theft into a visible logout.
 
 Revocation has two granularities:
   - one token, by its `jti`, for a single logout
-  - every token for a user, by an epoch timestamp, for "log out everywhere"
-    and for password changes. The epoch is one key per user rather than one
-    key per token, so invalidating a thousand sessions costs a single write.
+  - every token for a user, by a timestamp on the user, for "log out
+    everywhere" and for password changes. One value per user rather than
+    one per token, so invalidating a thousand sessions is a single write.
+
+Only access tokens are listed in Redis: losing that list costs 30 minutes
+at most. Everything that has to outlast a cache restart is in the database.
 """
 
 import logging
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from app.clock import utcnow
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.clock import as_aware, utcnow
 from app.config import settings
+from app.models.revoked_token import RevokedToken
+from app.models.user import User
 from app.services import cache
 from app.services.token_service import token_service
 
@@ -41,8 +49,10 @@ def _encode(subject: str, token_type: str, lifetime: timedelta) -> str:
         "type": token_type,
         # Unique id, so a single token can be revoked by name.
         "jti": uuid.uuid4().hex,
-        # Issued-at, compared against the user's revocation epoch.
-        "iat": issued,
+        # Issued-at, compared with the user's sessions_valid_from. A float,
+        # because whole seconds made the tokens issued right after a
+        # password change look older than the change, and so already dead.
+        "iat": issued.timestamp(),
         "exp": issued + lifetime,
     }
     return token_service.encode(payload)
@@ -92,35 +102,18 @@ def _jti_key(jti: str) -> str:
     return f"revoked:jti:{jti}"
 
 
-def _epoch_key(subject: str) -> str:
-    return f"revoked:user:{subject.lower()}"
-
-
 def is_revoked(payload: dict) -> bool:
-    """True when this specific token, or all of the user's tokens, are dead.
+    """True when this one token was revoked in the cache.
 
-    Without Redis this always returns False and the app falls back to token
-    expiry alone - which is why access tokens are short.
+    Without Redis this is always False, and a logged-out access token lasts
+    until it expires - which is why access tokens are short.
     """
-    if not cache.available():
-        return False
-
     jti = payload.get("jti")
-    if jti and cache.exists(_jti_key(jti)):
-        return True
-
-    subject = payload.get("sub")
-    issued_at = payload.get("iat")
-    if subject and issued_at:
-        raw = cache.cache_get(_epoch_key(subject))
-        if raw is not None and float(issued_at) < float(raw):
-            return True
-
-    return False
+    return bool(jti) and cache.exists(_jti_key(jti))
 
 
 def revoke_token(payload: dict) -> bool:
-    """Revokes one token until it would have expired anyway.
+    """Revokes one access token until it would have expired anyway.
 
     The denylist entry expires with the token, so the list stays bounded by
     the number of *live* sessions rather than growing forever.
@@ -136,15 +129,44 @@ def revoke_token(payload: dict) -> bool:
     return cache.set_add(_jti_key(jti), seconds_left)
 
 
-def revoke_all_for_user(subject: str) -> bool:
+def session_ended(user: User, payload: dict) -> bool:
+    """True when the user has ended every session this token belongs to."""
+    if user.sessions_valid_from is None:
+        return False
+    return float(payload.get("iat") or 0) < as_aware(user.sessions_valid_from).timestamp()
+
+
+def end_all_sessions(user: User) -> None:
     """Invalidates every token issued to this user before right now.
 
-    Used on password reset and "log out all devices". One key, regardless
-    of how many sessions exist.
+    Used on password changes and "log out all devices". The caller commits,
+    so a new password and the end of the old sessions land together.
     """
-    ttl = settings.refresh_token_days * 86_400
-    cache.cache_set(_epoch_key(subject), utcnow().timestamp(), ttl)
-    return cache.available()
+    user.sessions_valid_from = utcnow()
+
+
+def refresh_token_spent(db: Session, payload: dict) -> bool:
+    return db.get(RevokedToken, payload.get("jti")) is not None
+
+
+def spend_refresh_token(db: Session, payload: dict) -> None:
+    """Makes a refresh token unusable, for as long as it would have lived."""
+    db.add(RevokedToken(
+        jti=payload["jti"],
+        expires_at=datetime.fromtimestamp(payload["exp"], timezone.utc),
+    ))
+    try:
+        db.commit()
+    except IntegrityError:
+        # Two requests spent it at once. Either way it is spent.
+        db.rollback()
+
+
+def purge_revoked_tokens(db: Session) -> int:
+    """Housekeeping: an expired token is refused without being listed."""
+    removed = db.query(RevokedToken).filter(RevokedToken.expires_at < utcnow()).delete()
+    db.commit()
+    return removed
 
 
 # Kept so older callers and tests keep working after the rewrite.

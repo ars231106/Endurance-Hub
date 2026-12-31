@@ -1,6 +1,6 @@
 # EnduranceHub — working notes
 
-Endurance training analytics. FastAPI + PostgreSQL (Neon) + Redis (Upstash),
+Endurance training analytics. FastAPI + PostgreSQL (Neon) + Redis (Render Key Value),
 React + TypeScript frontend (Vite) served by the same app, Docker on Render.
 
 **Live:** https://endurancehub-dyq3.onrender.com
@@ -35,7 +35,7 @@ tests; if you can run pytest directly, just do that.
 
 ## State of play
 
-Everything through migration `0003` is committed; there is no outstanding
+Everything through migration `0004` is committed; there is no outstanding
 change set. The full suite passes on SQLite and Postgres, and
 `alembic check` reports no drift.
 

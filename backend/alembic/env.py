@@ -14,6 +14,7 @@ from app.models.activity import Activity  # noqa: F401 - registers the table
 from app.models.base import Base
 from app.models.otp import EmailOTP  # noqa: F401 - registers the table
 from app.models.password_reset import PasswordReset  # noqa: F401 - registers the table
+from app.models.revoked_token import RevokedToken  # noqa: F401 - registers the table
 from app.models.user import User  # noqa: F401 - registers the table
 
 config = context.config

@@ -26,9 +26,9 @@ includes what it costs, not only what it buys.
                    │           └─ static │
                    └───┬─────────────┬───┘
                        │             │
-            TLS        │             │  TLS
+            TLS        │             │  private network
           ┌────────────▼──┐      ┌───▼──────────┐
-          │ Neon Postgres │      │ Upstash Redis│
+          │ Neon Postgres │      │ Render Redis │
           │  (durable)    │      │  (ephemeral) │
           └───────────────┘      └──────────────┘
                                         │
@@ -169,16 +169,21 @@ refresh — silent theft becomes a visible logout.
 
 | Scope | Mechanism | Cost |
 |---|---|---|
-| One session | `jti` in a denylist, TTL = token's remaining life | one key per logout |
-| All sessions | per-user epoch timestamp; tokens with `iat` < epoch are dead | one key, any number of sessions |
+| One access token | `jti` in Redis, TTL = token's remaining life | one key per logout |
+| One refresh token | `jti` in `revoked_tokens`, purged once expired | one row per refresh or logout |
+| All sessions | `users.sessions_valid_from`; tokens with an earlier `iat` are dead | one column, on a row every request already loads |
 
-The epoch approach is what makes "log out everywhere" and "password
+The per-user timestamp is what makes "log out everywhere" and "password
 changed" cheap. Invalidating a thousand sessions is a single write.
 
-**The honest limitation.** Revocation needs Redis. Without it the app falls
-back to expiry alone, and `/logout` returns `"immediate": false` rather
-than pretending. Access tokens are 30 minutes precisely because that is
-the worst-case exposure in the degraded mode.
+**Why not all in Redis.** It was, and a cache restart brought back every
+session that a password reset had ended, for up to 30 days. Anything that
+must outlast a restart is now in Postgres.
+
+**The honest limitation.** Ending a single access token still needs Redis.
+Without it `/logout` returns `"immediate": false` rather than pretending.
+Access tokens are 30 minutes precisely because that is the worst-case
+exposure in the degraded mode.
 
 **Why the database is still consulted on every request.** A token stays
 cryptographically valid after the account is deleted. The signature proves
@@ -269,7 +274,7 @@ ending it.
 
 | Failure | Effect | Why |
 |---|---|---|
-| Redis down | Rate limiting falls back to per-process; no revocation; no cache | Every cache call returns a neutral value and never raises; a 30s circuit breaker stops retry storms |
+| Redis down | Rate limiting falls back to per-process; a logged-out access token lasts up to 30 min; no cache | Every cache call returns a neutral value and never raises; a 30s circuit breaker stops retry storms |
 | Email provider down | Registration still succeeds; code goes to the log | Account committed before send; delivery never raises |
 | Postgres down | `/ready` returns 503, `/health` stays 200 | Liveness must not depend on a dependency, or the app restart-loops during a blip |
 | Migration fails | Logged as error, app boots on the existing schema | A schema that may already be correct should not prevent startup; `/ready` catches a genuinely broken one |
@@ -419,7 +424,7 @@ Stated plainly, because knowing the gaps is the point of the document.
 | Server | gunicorn + uvicorn workers | Process supervision plus async handling |
 | ORM | SQLAlchemy 2 | Lets the same code target SQLite in tests and Postgres in production |
 | Database | PostgreSQL (Neon) | Fixed-shape relational data; Neon's free tier does not expire and wakes from idle |
-| Cache | Redis (Upstash) | Atomic counters and TTLs are exactly what rate limiting and denylists need |
+| Cache | Redis (Render Key Value) | Atomic counters and TTLs are exactly what rate limiting and denylists need |
 | Migrations | Alembic | Rename, drop, backfill and roll back — none of which `create_all` can do |
 | Frontend | React + TypeScript + Chart.js | Types and tests on the client; see §9 |
 | Container | Docker | One artefact, identical locally and in production |
@@ -452,7 +457,7 @@ docker run -p 8000:8000 -e DATABASE_URL=... -e SECRET_KEY=... endurancehub
 | `DATABASE_URL` | yes | Falls back to local Postgres |
 | `SECRET_KEY` | in production | Boot fails in production; dev default otherwise |
 | `ENVIRONMENT` | no | `development`; set `production` to enable strict validation and HSTS, and to hide `/docs` |
-| `REDIS_URL` | no | Degraded mode: no revocation, local rate limits, no cache |
+| `REDIS_URL` | no | Degraded mode: logged-out access tokens expire on their own, local rate limits, no cache |
 | `SENTRY_DSN` | no | No error reporting |
 | `BREVO_API_KEY` + `MAIL_FROM` | no | Codes and reset links are logged instead of emailed |
 | `WEB_CONCURRENCY` | no | 2 workers |
