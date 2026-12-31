@@ -3,7 +3,7 @@
 # Pinned for the same reason as the runtime dependencies: a tool upgrade
 # should be a commit you can see and revert, not a surprise red build on
 # unrelated work.
-pytest==9.1.1
-pytest-cov==7.0.0
-httpx==0.28.1        # required by fastapi.testclient
-ruff==0.17.1         # linting
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0        # required by fastapi.testclient
+ruff==0.17.8         # linting
