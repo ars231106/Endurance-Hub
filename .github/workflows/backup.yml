@@ -14,16 +14,41 @@ on:
   schedule:
     - cron: "17 3 * * *"    # 03:17 UTC daily; off the hour to avoid the stampede
   workflow_dispatch:         # and on demand, before anything risky
+  # A change to the backup is rehearsed on made-up data. Otherwise the first
+  # sign of a mistake is a dump that will not restore.
+  pull_request:
+    paths: [".github/workflows/backup.yml", ".github/scripts/**", "backend/alembic/**"]
 
 permissions:
   contents: read
 
 jobs:
   dump:
-    name: pg_dump to artifact
+    name: Back up and test the restore
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: restored
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      REHEARSAL: ${{ github.event_name == 'pull_request' }}
+      REHEARSAL_URL: postgresql://postgres:postgres@localhost:5432/eh_load
+      RESTORE_URL: postgresql://postgres:postgres@localhost:5432/restored
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r backend/requirements.txt
+
       - name: Install a matching client
         # The client must be at least the server's major version or
         # pg_dump refuses to run. Neon currently serves Postgres 16/17.
@@ -33,56 +58,32 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client-17
 
-      - name: Dump
+      - name: Make up some data to back up
+        if: env.REHEARSAL == 'true'
+        working-directory: backend
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          DATABASE_URL: ${{ env.REHEARSAL_URL }}
         run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "DATABASE_URL secret is not set; cannot back up."
-            exit 1
-          fi
-          # Checked before dumping, so a missing passphrase can never lead
-          # to an unencrypted or trivially decryptable upload.
-          if [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then
-            echo "BACKUP_PASSPHRASE is missing or under 20 characters; refusing to back up."
-            exit 1
-          fi
-          stamp=$(date -u +%Y%m%d-%H%M)
-          # Custom format (-Fc): compressed, and restorable selectively
-          # with pg_restore rather than all-or-nothing.
-          pg_dump --format=custom --no-owner --no-privileges \
-                  --file="endurancehub-${stamp}.dump" "$DATABASE_URL"
-          ls -lh *.dump
-          # A zero-byte dump is worse than none, because it looks like
-          # success. Fail loudly instead.
-          test -s "endurancehub-${stamp}.dump"
-          # On stdin, because arguments are visible in the process list.
-          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --pinentry-mode loopback \
-            --passphrase-fd 0 --symmetric --cipher-algo AES256 \
-            "endurancehub-${stamp}.dump"
-          rm "endurancehub-${stamp}.dump"
+          psql "$RESTORE_URL" -qc "create database eh_load"
+          alembic upgrade head
+          python -m loadtest.seed --users 20 --years 1
 
-      - name: Verify the dump is readable
-        # A backup nobody has opened is a hope, not a backup. This does not
-        # prove a full restore works, but it proves the file is not
-        # corrupt and pg_restore can parse its table of contents. It reads
-        # the encrypted file, because that is the one a restore starts from.
+      - name: Dump and encrypt
         env:
-          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-        run: |
-          set -o pipefail
-          for f in *.dump.gpg; do
-            echo "--- $f ---"
-            printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --quiet \
-              --pinentry-mode loopback --passphrase-fd 0 --decrypt "$f" \
-              | pg_restore --list > contents.txt
-            head -20 contents.txt
-          done
+          DATABASE_URL: ${{ env.REHEARSAL == 'true' && env.REHEARSAL_URL || secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ env.REHEARSAL == 'true' && 'only-for-made-up-data' || secrets.BACKUP_PASSPHRASE }}
+        run: .github/scripts/backup.sh
 
+      # Before the restore test: a dump that fails it may still be all there is.
       - uses: actions/upload-artifact@v4
+        if: env.REHEARSAL != 'true'
         with:
           name: db-backup
           path: "*.dump.gpg"
           retention-days: 30
           if-no-files-found: error
+
+      - name: Restore it
+        env:
+          BACKUP_PASSPHRASE: ${{ env.REHEARSAL == 'true' && 'only-for-made-up-data' || secrets.BACKUP_PASSPHRASE }}
+        run: .github/scripts/restore-test.sh

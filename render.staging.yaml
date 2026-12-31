@@ -1,0 +1,43 @@
+# Render Blueprint for staging: the same image as production, with its own
+# database full of made-up athletes. Nothing here points at production.
+#
+# Render deletes a free database 30 days after creating it. That is fine for
+# made-up data: create the blueprint again and it fills itself.
+databases:
+  - name: endurancehub-staging-db
+    plan: free
+    region: oregon
+    # "load" in the name is what lets the seeder write to it.
+    databaseName: eh_load_staging
+    ipAllowList: []
+
+services:
+  - type: web
+    name: endurancehub-staging
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    healthCheckPath: /health
+    autoDeploy: false
+    # Seeded behind the server, not before it: Render gives up on a service
+    # that takes minutes to open its port.
+    dockerCommand: >-
+      sh -c "(alembic upgrade head && python -m loadtest.seed --users 1000 --years 1 --if-empty) &
+      sleep 20; exec gunicorn app.main:app --worker-class uvicorn.workers.UvicornWorker
+      --workers 2 --bind 0.0.0.0:$PORT --timeout 60"
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: endurancehub-staging-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENVIRONMENT
+        value: staging
+      # No REDIS_URL. Production's must never be used here: cache keys are
+      # numbered by user id, and both databases count from one.
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "2"

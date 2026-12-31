@@ -1,0 +1,116 @@
+name: Load test
+
+# Fills a throwaway database with thousands of athletes and opens the
+# dashboard as many of them at once, with the cache off and on. The numbers
+# compare runs with each other. They do not predict Render, whose free
+# instance has a fraction of this machine's CPU.
+
+on:
+  workflow_dispatch:
+    inputs:
+      users:
+        description: Athletes in the large database
+        default: "5000"
+  pull_request:
+    paths: ["backend/loadtest/**", ".github/workflows/load-test.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load:
+    name: Dashboard under load
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: eh_load_small
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      PG: postgresql://postgres:postgres@localhost:5432
+      REDIS_URL: redis://localhost:6379/0
+      SECRET_KEY: load-test-only
+      LOG_LEVEL: WARNING
+      # As in render.yaml.
+      DB_POOL_SIZE: "3"
+      DB_MAX_OVERFLOW: "2"
+      PYTHONPATH: "."
+      USERS: ${{ inputs.users || '5000' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-load.txt
+
+      - name: Fill a small and a large database
+        run: |
+          psql "$PG/eh_load_small" -qc "create database eh_load_large"
+          fill() {
+            export DATABASE_URL="$PG/$1"
+            alembic upgrade head
+            time python -m loadtest.seed --users "$2" --years 1
+          }
+          fill eh_load_small 200 & small=$!
+          fill eh_load_large "$USERS" & large=$!
+          wait $small; wait $large
+          psql "$PG/eh_load_large" -c "select count(*) as activities, pg_size_pretty(pg_total_relation_size('activities')) as size from activities"
+
+      - name: Measure
+        run: |
+          echo "| Athletes in the database | Cache | Using it at once | Median | p95 | Dashboards/s | Failed |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          run() {  # database, athletes in it, cache seconds, simultaneous users
+            redis-cli -h localhost flushall > /dev/null 2>&1 || docker exec "$(docker ps -qf ancestor=redis:7-alpine)" redis-cli flushall > /dev/null
+            DATABASE_URL="$PG/$1" ANALYTICS_CACHE_SECONDS=$3 gunicorn app.main:app \
+              --worker-class uvicorn.workers.UvicornWorker --workers 2 --bind 127.0.0.1:8000 &
+            server=$!
+            for _ in $(seq 30); do curl -fs localhost:8000/ready | grep -q '"cache":"ok"' && break; sleep 1; done
+            curl -fs localhost:8000/ready | grep -q '"cache":"ok"'
+            DATABASE_URL="$PG/$1" LOADTEST_USERS=$2 locust -f loadtest/locustfile.py --headless \
+              --reset-stats --only-summary --csv "out-$1-$3-$4" --host http://localhost:8000 \
+              -u "$4" -r "$(($4 / 10))" -t 45s || true
+            kill $server; wait $server || true
+            python - "$1" "$2" "$3" "$4" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import csv, sys
+          db, athletes, cache, users = sys.argv[1:]
+          rows = csv.DictReader(open(f"out-{db}-{cache}-{users}_stats.csv"))
+          r = next(row for row in rows if row["Name"] == "whole dashboard")
+          print(f"| {int(athletes):,} | {'on' if cache != '0' else 'off'} | {users} "
+                f"| {r['Median Response Time']} ms | {r['95%']} ms "
+                f"| {float(r['Requests/s']):.1f} | {r['Failure Count']} of {r['Request Count']} |")
+          PY
+          }
+          # People arrive over ten seconds and only what follows is counted.
+          # Counting first visits, which no cache can answer, hid its effect.
+          run eh_load_small 200 0 20
+          run eh_load_large "$USERS" 0 20
+          run eh_load_large "$USERS" 60 20
+          # More than two workers can serve, so this shows the most they can
+          # do. Twice in turn, because one run of each could be luck.
+          for _ in 1 2; do
+            run eh_load_large "$USERS" 0 200
+            run eh_load_large "$USERS" 60 200
+          done
+          { echo; DATABASE_URL="$PG/eh_load_large" python -m loadtest.imports --files 100; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
