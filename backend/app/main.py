@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from fastapi import FastAPI, Header, HTTPException, Request  # noqa: E402
+from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
@@ -23,7 +24,11 @@ from app.api.analytics import router as analytics_router  # noqa: E402
 from app.api.auth import router as auth_router  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.databases.database import SessionLocal  # noqa: E402
-from app.errors import problem, problem_http_exception_handler  # noqa: E402
+from app.errors import (  # noqa: E402
+    problem,
+    problem_http_exception_handler,
+    problem_validation_handler,
+)
 from app.middleware import RequestSizeLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
 from app.models.activity import Activity  # noqa: F401,E402 - registers the table
 from app.models.base import Base  # noqa: E402
@@ -114,7 +119,12 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=bool(settings.cors_origins),
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Timezone"],
+    allow_headers=[
+        "Authorization", "Content-Type", "X-Request-ID", "X-Timezone",
+        "Idempotency-Key", "If-Match",
+    ],
+    # A browser hides every other header from a cross-origin script.
+    expose_headers=["ETag", "X-Next-Cursor", "X-Request-ID", "Idempotent-Replay"],
     max_age=600,
 )
 # Compresses responses over 1 KB. The analytics payloads and the frontend
@@ -137,6 +147,7 @@ for _router in (auth_router, activities_router, analytics_router):
 # Errors are rendered as RFC 9457 Problem Details, keeping the existing
 # "detail" key so no current client breaks.
 app.add_exception_handler(StarletteHTTPException, problem_http_exception_handler)
+app.add_exception_handler(RequestValidationError, problem_validation_handler)
 
 
 @app.exception_handler(Exception)
@@ -218,13 +229,15 @@ def metrics_endpoint(authorization: str = Header(default="")):
     """Per-process counters. Resets on restart, which is fine for a scrape
     target - the collector computes rates from the deltas.
 
-    Protected when METRICS_TOKEN is set: request counts, error totals and
-    latency are operational intelligence, and an open endpoint hands an
-    attacker a free view of whether their traffic is having an effect.
+    Always closed in production without METRICS_TOKEN: request counts, error
+    totals and latency are operational intelligence, and an open endpoint
+    hands an attacker a free view of whether their traffic has an effect.
     """
-    if settings.metrics_token:
+    if settings.metrics_token or settings.is_production:
         expected = f"Bearer {settings.metrics_token}"
-        if not secrets.compare_digest(authorization, expected):
+        # Bytes, because compare_digest raises on non-ASCII text.
+        matches = secrets.compare_digest(authorization.encode(), expected.encode())
+        if not settings.metrics_token or not matches:
             raise HTTPException(status_code=404, detail="Not found")
     return metrics.snapshot()
 

@@ -15,6 +15,7 @@ on the response so a user can quote it in a bug report.
 
 import json
 import logging
+import re
 import sys
 import time
 import uuid
@@ -30,6 +31,8 @@ from app.config import settings
 # ContextVar, not a global: each concurrent request gets its own value
 # without threading it through every function signature.
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
+
+_REQUEST_ID = re.compile(r"[\w.:-]{1,64}", re.ASCII)
 
 # Fields that logging puts on every record. Anything NOT in here was added
 # by the caller via `extra=` and belongs in the structured output.
@@ -134,8 +137,10 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
     """Assigns a request id, times the request, logs the outcome."""
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        incoming = request.headers.get("x-request-id")
-        request_id = incoming or uuid.uuid4().hex[:16]
+        incoming = request.headers.get("x-request-id", "")
+        # It is copied into every log line of the request, so a caller gets
+        # to supply an id, not a page of text.
+        request_id = incoming if _REQUEST_ID.fullmatch(incoming) else uuid.uuid4().hex[:16]
         token = request_id_var.set(request_id)
 
         started = time.perf_counter()

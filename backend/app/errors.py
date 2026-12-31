@@ -16,6 +16,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import Request
 from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -68,6 +69,33 @@ def problem(
     if extra:
         body.update(extra)
     return body
+
+
+def _explain(error: Dict[str, Any]) -> str:
+    message = error["msg"].removeprefix("Value error, ")
+    # Our own validators write whole sentences; Pydantic's messages need the
+    # name of the field to mean anything.
+    if error["type"] == "value_error":
+        return message
+    names = [str(part) for part in error["loc"][1:]]
+    return f"{'.'.join(names)}: {message}" if names else message
+
+
+async def problem_validation_handler(request: Request, exc: RequestValidationError):
+    """Renders a rejected request like every other error.
+
+    FastAPI's default sends a list where clients expect a sentence, and
+    echoes the input back - which includes passwords, and crashes on values
+    such as NaN that JSON cannot carry.
+    """
+    errors = [
+        {"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()
+    ]
+    detail = "; ".join(_explain(e) for e in errors)
+    return JSONResponse(
+        status_code=422,
+        content=problem(422, detail, request=request, extra={"errors": errors}),
+    )
 
 
 async def problem_http_exception_handler(request: Request, exc: StarletteHTTPException):

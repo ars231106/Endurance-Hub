@@ -13,9 +13,12 @@ These headers are the asking. Each one closes a specific attack:
 
 from typing import Callable
 
+from starlette.datastructures import Headers
+from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.config import settings
 
@@ -76,22 +79,43 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
-class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
+class RequestSizeLimitMiddleware:
     """Rejects oversized bodies before they are read into memory.
 
-    Without this, a single request declaring a 2 GB body can exhaust a
-    worker's memory - a denial of service that costs the attacker nothing.
+    Without this, a single request with a 2 GB body can exhaust a worker's
+    memory - a denial of service that costs the attacker nothing. The bytes
+    are counted as they arrive as well, because a chunked request declares
+    no length at all.
     """
 
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        declared = request.headers.get("content-length")
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        limit = settings.max_request_bytes
+        declared = Headers(scope=scope).get("content-length")
         if declared:
-            try:
-                if int(declared) > settings.max_request_bytes:
-                    return JSONResponse(
-                        status_code=413,
-                        content={"detail": "Request body too large"},
-                    )
-            except ValueError:
-                return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})
-        return await call_next(request)
+            refusal = None
+            if not declared.isdecimal():
+                refusal = JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
+            elif int(declared) > limit:
+                refusal = JSONResponse({"detail": "Request body too large"}, status_code=413)
+            if refusal:
+                await refusal(scope, receive, send)
+                return
+
+        received = 0
+
+        async def counted_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > limit:
+                raise HTTPException(status_code=413, detail="Request body too large")
+            return message
+
+        await self.app(scope, counted_receive, send)
