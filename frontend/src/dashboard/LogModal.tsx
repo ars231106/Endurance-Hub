@@ -51,6 +51,8 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
   const [date, setDate] = useState(editing?.date ?? localDate());
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const attempt = useRef<{ sent: string; key: string } | null>(null);
   const distanceInput = useRef<HTMLInputElement>(null);
   const durationInput = useRef<HTMLInputElement>(null);
 
@@ -70,19 +72,28 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
   const pickCategory = (next: Category) => { if (next !== category) setSport(sportsIn(next)[0]!); };
 
   const save = async () => {
+    if (saving) return;
     const minutes = numberOrNull(duration);
     const km = needsDistance ? numberOrNull(distance) : null;
     if (!minutes || !rpe) { setError("Duration and effort are both required."); return; }
     if (needsDistance && !km) { setError(`${meta(sport).label} needs a distance in km.`); return; }
     const payload: ActivityInput = {
       activity_type: sport, distance_km: km, duration_min: minutes, rpe,
-      avg_hr: parseInt(hr) || null, date: date || null, notes: notes || null,
+      avg_hr: parseInt(hr) || null, date: date || editing?.date || localDate(), notes: notes || null,
     };
+    // Kept while the same session is retried: the first try may have been
+    // saved even though its answer never arrived.
+    const sent = JSON.stringify(payload);
+    if (attempt.current?.sent !== sent) attempt.current = { sent, key: crypto.randomUUID() };
+    setSaving(true);
     try {
       if (editing) await updateActivity(editing.id, payload);
-      else await createActivity(payload);
+      else await createActivity(payload, attempt.current.key);
       onSaved(editing ? "Session updated" : "Session logged 💪");
-    } catch (e) { setError(messageOf(e)); }
+    } catch (e) {
+      setError(messageOf(e));
+      setSaving(false);
+    }
   };
 
   return (
@@ -146,15 +157,15 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
           <NumberField id="m-hr" value={hr} onChange={setHr} min={30} max={230} step={1} placeholder="bpm" />
         </div>
         <div><label htmlFor="m-date">Date</label>
-          <input id="m-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input id="m-date" type="date" value={date} max={localDate()} onChange={(e) => setDate(e.target.value)} />
         </div>
       </div>
 
       <label htmlFor="m-notes" style={{ marginTop: 12 }}>Notes</label>
-      <input id="m-notes" value={notes} placeholder="optional" onChange={(e) => setNotes(e.target.value)} />
+      <input id="m-notes" value={notes} placeholder="optional" maxLength={500} onChange={(e) => setNotes(e.target.value)} />
 
       <div className="error-msg" role="alert">{error}</div>
-      <button className="btn" onClick={() => void save()}>{editing ? "Save changes" : "Log session"}</button>
+      <button className="btn" disabled={saving} onClick={() => void save()}>{editing ? "Save changes" : "Log session"}</button>
     </Modal>
   );
 }

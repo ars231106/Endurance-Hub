@@ -1,6 +1,9 @@
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { fakeApi, ok, problem } from "../test/fakeApi";
 import { ApiError, request, setSessionExpiredHandler } from "./client";
+
+// A finished refresh stays shared until the next tick, into the next test.
+beforeEach(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
 
 const signIn = () => { localStorage.setItem("token", "old"); localStorage.setItem("refresh", "refresh-0"); };
 const onlyNewToken = ({ headers }: { headers: Record<string, string> }) =>
@@ -27,6 +30,33 @@ test("a renewed token that is also refused ends the session instead of looping",
   expect(expired).toHaveBeenCalledOnce();
   expect(localStorage.getItem("token")).toBeNull();
   expect(localStorage.getItem("refresh")).toBeNull();
+});
+
+test.each([
+  ["is restarting", () => problem(502, "Bad gateway")],
+  ["cannot be reached", () => { throw new TypeError("Failed to fetch"); }],
+])("the session survives a server that %s during a refresh", async (_, refresh) => {
+  signIn();
+  const expired = vi.fn();
+  setSessionExpiredHandler(expired);
+  fakeApi({ "GET /a": () => problem(401, "expired"), "POST /refresh": refresh });
+  await expect(request("GET", "/a")).rejects.toThrow("Can't reach the server");
+  expect(expired).not.toHaveBeenCalled();
+  expect(localStorage.getItem("refresh")).toBe("refresh-0");
+});
+
+test("a token another tab has already replaced is not the end of the session", async () => {
+  signIn();
+  const api = fakeApi({
+    "GET /a": onlyNewToken,
+    "POST /refresh": () => {
+      localStorage.setItem("token", "new");
+      localStorage.setItem("refresh", "refresh-1");
+      return problem(401, "already used");
+    },
+  });
+  await expect(request("GET", "/a")).resolves.toBe("data");
+  expect(api.to("POST /refresh")).toHaveLength(1);
 });
 
 test("a 401 from login means a wrong password, not an expired session", async () => {

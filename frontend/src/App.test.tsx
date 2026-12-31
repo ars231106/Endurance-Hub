@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Activity, ActivityInput } from "./api/types";
 import { App } from "./App";
 import { localDate } from "./lib/dates";
-import { anActivity, aUser, fakeApi, ok, problem } from "./test/fakeApi";
+import { anActivity, aUser, fakeApi, ok, problem, type Reply } from "./test/fakeApi";
 
 // Drawing needs a real canvas; the browser is where the chart gets checked.
 vi.mock("./dashboard/VolumeChart", () => ({ VolumeChart: ({ weekly }: { weekly: unknown[] }) => <p>chart of {weekly.length} weeks</p> }));
@@ -80,6 +80,16 @@ describe("signing in", () => {
     expect(button("Get started")).toBeTruthy();
   });
 
+  test("a server that is down does not end the session", async () => {
+    localStorage.setItem("token", "access-1");
+    localStorage.setItem("refresh", "refresh-1");
+    fakeApi({ "GET /me": () => problem(503, "The server is busy.") });
+    start();
+    await screen.findByText("The server is busy.");
+    expect(localStorage.getItem("token")).toBe("access-1");
+    expect(localStorage.getItem("refresh")).toBe("refresh-1");
+  });
+
   test("logging out revokes the refresh token on the server too", async () => {
     const api = fakeApi();
     localStorage.setItem("refresh", "refresh-1");
@@ -153,6 +163,46 @@ describe("the dashboard", () => {
     expect(api.to("POST /activities")[0]!.body).toEqual({
       activity_type: "run", distance_km: 5.5, duration_min: 30, rpe: 7, avg_hr: null, date: localDate(), notes: null,
     });
+  });
+
+  test("saving twice sends one session, and a retry keeps its key", async () => {
+    let answer: (reply: Reply) => void = () => {};
+    const api = fakeApi({ "POST /activities": () => new Promise<Reply>((resolve) => { answer = resolve; }) }, activities);
+    await openSignedIn();
+    await user.keyboard("n");
+    await user.type(dialog().getByLabelText("Distance (km)"), "5");
+    await user.type(dialog().getByLabelText("Duration (min)"), "30");
+    await user.click(dialog().getByRole("button", { name: "7" }));
+    const save = dialog().getByRole("button", { name: "Log session" });
+    await user.click(save);
+    await user.click(save);
+    expect(api.to("POST /activities")).toHaveLength(1);
+
+    const keys = () => api.to("POST /activities").map((c) => c.headers["Idempotency-Key"]);
+    answer(problem(503, "The server is busy."));
+    await dialog().findByText("The server is busy.");
+    await user.click(save);
+    expect(keys()).toHaveLength(2);
+    expect(keys()[0]).toBeTruthy();
+    expect(keys()[1]).toBe(keys()[0]);
+    answer(problem(503, "The server is busy."));
+    await waitFor(() => expect(save).toHaveProperty("disabled", false));
+
+    // Changed numbers are a different session, so they need a new key.
+    await user.type(dialog().getByLabelText("Duration (min)"), "5");
+    await user.click(save);
+    expect(keys()[2]).not.toBe(keys()[0]);
+  });
+
+  test("sessions beyond the first page can be reached", async () => {
+    const many = Array.from({ length: 230 }, (_, i) => anActivity({ id: 1000 - i, notes: `note ${i}` }));
+    fakeApi({}, many);
+    await openSignedIn();
+    expect(screen.queryByText("note 229")).toBeNull();
+    await user.click(button("Load older sessions (30 more)"));
+    await screen.findByText("note 229");
+    expect(screen.getByText("Showing 230 of 230 sessions")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Load older/ })).toBeNull();
   });
 
   test("switching to a sport without distance drops the distance", async () => {

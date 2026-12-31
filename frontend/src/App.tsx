@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { accessToken, clearTokens, setSessionExpiredHandler } from "./api/client";
+import { accessToken, setSessionExpiredHandler } from "./api/client";
 import { getMe, logout } from "./api/endpoints";
 import type { User } from "./api/types";
 import { Auth, type AuthHandle } from "./auth/Auth";
@@ -7,6 +7,7 @@ import { Backdrop, Toasts } from "./components/chrome";
 import { Dashboard } from "./dashboard/Dashboard";
 import { Landing } from "./landing/Landing";
 import { rememberedEmail } from "./lib/session";
+import { toastError } from "./lib/toast";
 
 export function App({ resetToken }: { resetToken: string | null }) {
   const [me, setMe] = useState<User | null>(null);
@@ -40,7 +41,9 @@ export function App({ resetToken }: { resetToken: string | null }) {
     // A reset link wins over an existing session: whoever clicked it may be
     // recovering an account while someone else is logged in on this device.
     if (resetToken) return;
-    if (accessToken()) enter().catch(() => { clearTokens(); showLanding(); });
+    // A refused session has already been cleared and sent home by the client.
+    // Any other failure is the server's, so the login is kept for next time.
+    if (accessToken()) enter().catch(toastError);
     else if (rememberedEmail()) void auth.current?.trySavedCredentials();
   }, [enter, resetToken, showLanding]);
 
