@@ -24,6 +24,7 @@ from app.api.analytics import router as analytics_router  # noqa: E402
 from app.api.auth import router as auth_router  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.databases.database import SessionLocal  # noqa: E402
+from app.domain.account import IllegalTransition  # noqa: E402
 from app.errors import (  # noqa: E402
     problem,
     problem_http_exception_handler,
@@ -155,6 +156,7 @@ _SERVICE_ERRORS = {
     ActivityNotFound: (404, "Activity not found"),
     StaleActivity: (412, "This activity was modified elsewhere. Reload and try again."),
     InvalidActivity: (422, None),
+    IllegalTransition: (400, None),
 }
 
 
