@@ -15,6 +15,21 @@ def test_security_headers_are_set(client):
     assert "frame-ancestors 'none'" in h["content-security-policy"]
 
 
+def test_only_our_own_files_may_run_as_script(client):
+    csp = client.get("/health").headers["content-security-policy"]
+    assert "script-src 'self';" in csp
+    assert "unsafe-inline" not in csp
+
+
+def test_the_docs_exemption_stays_out_of_production(client, monkeypatch):
+    """FastAPI's /docs page needs an inline script; nothing else may have one."""
+    from app.config import settings
+
+    assert "unsafe-inline" in client.get("/docs").headers["content-security-policy"]
+    monkeypatch.setattr(type(settings), "is_production", True)
+    assert "unsafe-inline" not in client.get("/docs").headers["content-security-policy"]
+
+
 def test_every_response_carries_a_request_id(client):
     resp = client.get("/health")
     assert resp.headers["x-request-id"]

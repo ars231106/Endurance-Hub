@@ -99,17 +99,14 @@ asks what's missing.
 
 ## 6. Frontend
 
-Its own branch and its own session — see `CLAUDE.md`.
-
-- [ ] **React + TypeScript**, Vite, Vitest, replacing the single 168 KB
+- [x] **React + TypeScript**, Vite, Vitest, replacing the single 168 KB
       vanilla-JS file
-- [ ] Drop CSP `unsafe-inline` once the inline script is gone
-- [ ] Replace the regex-based CI frontend checks with real tests
+- [x] Drop CSP `unsafe-inline` once the inline script is gone
+- [x] Replace the regex-based CI frontend checks with real tests
 
 The scalability argument here is about the **team**, not the traffic — the
-frontend is static files either way, and a React bundle is larger than what
-ships today. The real costs of the current approach are no tests, no
-modules, no types.
+frontend is static files either way, and the React bundle is larger than the
+file it replaced. What it bought is tests, modules and types.
 
 ---
 
@@ -127,7 +124,6 @@ The resume bullet is built around measurements that don't exist yet:
 
 - No point-in-time recovery (Neon free tier); nightly `pg_dump` instead
 - No staging environment
-- CSP `unsafe-inline` — defence-in-depth only, output is escaped everywhere
 - `/thresholds` materialises rows in Python, bounded to one sport family
   inside a 90-day window
 - Migrations run on every instance boot — correct at one instance, wrong at

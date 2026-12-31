@@ -12,7 +12,7 @@ from loadtest.seed import LOCAL_HOSTS, email_for
 
 SEEDED_USERS = int(os.getenv("LOADTEST_USERS", "200"))
 
-# Everything refreshAll() in frontend/index.html requests, in parallel.
+# Everything getDashboard() in frontend/src/api/endpoints.ts requests, in parallel.
 DASHBOARD = [
     "/analytics/summary",
     "/analytics/weekly?weeks=8",

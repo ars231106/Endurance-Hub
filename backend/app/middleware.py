@@ -19,21 +19,31 @@ from starlette.responses import JSONResponse, Response
 
 from app.config import settings
 
-# The frontend is a single HTML file with inline styles and scripts and one
-# CDN for charts, so 'unsafe-inline' is required for it to run at all. That
-# is a real weakening of CSP and the honest fix is moving to hashed or
-# nonced scripts - noted rather than hidden.
+# Everything the frontend runs is a file served from this origin, so injected
+# markup cannot execute even if escaping fails somewhere. Styles that React and
+# Chart.js set from script are not inline styles to a browser, so need no
+# exemption.
 CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "font-src 'self' https://fonts.gstatic.com data:; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "font-src 'self'; "
     "img-src 'self' data: blob:; "
     "connect-src 'self'; "
     "frame-ancestors 'none'; "
     "base-uri 'self'; "
     "form-action 'self'"
 )
+
+# FastAPI's /docs page is an inline script plus a CDN bundle. It exists only
+# outside production, so the exemption never reaches a real user.
+DOCS_CSP = CSP.replace(
+    "script-src 'self'", "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net"
+).replace("style-src 'self'", "style-src 'self' https://cdn.jsdelivr.net")
+
+
+def _csp_for(path: str) -> str:
+    return DOCS_CSP if path == "/docs" and not settings.is_production else CSP
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -49,7 +59,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Permissions-Policy"] = (
             "geolocation=(), microphone=(), camera=(), payment=(), usb=()"
         )
-        response.headers["Content-Security-Policy"] = CSP
+        response.headers["Content-Security-Policy"] = _csp_for(request.url.path)
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
 
         # Only meaningful over HTTPS, and dangerous on localhost - it would

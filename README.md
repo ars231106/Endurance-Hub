@@ -31,12 +31,12 @@ An endurance training analytics platform for runners, cyclists and endurance ath
 | ORM | SQLAlchemy |
 | Validation | Pydantic v2 |
 | Auth | JWT (PyJWT) + bcrypt |
-| Frontend | Vanilla JS + Chart.js |
+| Frontend | React + TypeScript + Chart.js, built with Vite |
 
 ## Architecture
 
 ```
-Client (frontend/index.html)
+Client (frontend/, React)
    ↓ HTTP + JWT
 FastAPI routers        (app/api)        - endpoints only
    ↓
@@ -86,9 +86,17 @@ The easiest way to set these: copy `backend/.env.example` to `backend/.env` and 
 
 ### 3. Frontend
 
-Open **http://localhost:8000** — FastAPI serves the frontend itself.
+Needs Node (version in `frontend/.nvmrc`).
 
-Don't open `frontend/index.html` as a file. A `file://` page has no real origin, so the browser's password manager won't offer to save credentials and OAuth redirects are rejected. Served over `http://localhost` the app is a proper origin, and frontend and API are same-origin (no CORS at all).
+```bash
+cd frontend
+npm ci
+npm run build        # writes frontend/dist
+```
+
+Start the API after building, then open **http://localhost:8000** — FastAPI serves the built frontend itself. While working on the frontend, `npm run dev` gives live reload on `http://localhost:5173` and passes API calls to port 8000.
+
+Don't open the HTML as a file. A `file://` page has no real origin, so the browser's password manager won't offer to save credentials and OAuth redirects are rejected. Served over `http://localhost` the app is a proper origin, and frontend and API are same-origin (no CORS at all).
 
 ### 4. Tests
 
@@ -97,6 +105,11 @@ cd backend
 pip install -r requirements-dev.txt
 pytest -v          # full suite against a throwaway database
 ruff check .       # linting
+
+cd ../frontend
+npm run typecheck
+npm run lint
+npm test
 ```
 
 The suite covers registration and OTP verification, login and token auth, activity CRUD, the sport taxonomy's validation rules, every analytics endpoint, account deletion, and — most importantly — that one user can neither read nor modify another's activities.
@@ -105,7 +118,7 @@ The suite covers registration and OTP verification, login and token auth, activi
 
 ## CI/CD
 
-Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml): linting, the test suite on both SQLite and PostgreSQL 16, frontend checks (script syntax, icon references, duplicate IDs, orphaned handlers), and a Docker build that must answer `/health` before the job passes.
+Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml): linting, the test suite on both SQLite and PostgreSQL 16, frontend type check, lint, tests and build, and a Docker build that must answer `/health` and serve the frontend before the job passes.
 
 Merging to `main` deploys automatically. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 

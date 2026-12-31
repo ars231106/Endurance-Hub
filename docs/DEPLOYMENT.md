@@ -15,7 +15,7 @@ The app ships as a single Docker image serving both the API and the frontend, so
 | **Tests (SQLite)** | Full pytest suite against a throwaway database — fast feedback |
 | **Tests (PostgreSQL)** | The same suite against Postgres 16 *and* Redis 7 in service containers, so dialect-specific bugs and the Redis-backed paths are both exercised |
 | **Migrations** | Applies every revision to an empty database, then rolls the whole chain back |
-| **Frontend checks** | Syntax-checks the app script, verifies every icon reference resolves, and fails on duplicate element IDs or inline handlers with no matching function |
+| **Frontend checks** | Type check, lint, tests and production build of the React app |
 | **Docker** | Builds the image, polls `/health`, asserts the security headers are present and that the container is not running as root |
 | **Deploy** | Triggers Render's deploy hook — only on `main`, and only after every job above passes |
 
