@@ -72,7 +72,7 @@ Use an email API over HTTPS instead — port 443 is never blocked. The app picks
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | SMTP | Works locally; blocked on most hosts |
 | none | Log only | The code is printed to the server log so the deployment stays usable |
 
-Delivery never raises. The account row is committed before the email goes out, so a mail failure must not turn a successful registration into a 500 — instead the failure is logged with the provider's reason, and the code is written to the log as a fallback.
+Delivery never raises. The account row is committed before the email goes out, so a mail failure must not turn a successful registration into a 500 — instead the failure is logged with the provider's reason, and in development the code is printed as a fallback. In production it is withheld, because anyone able to read the logs could use a reset link.
 
 ### Free-tier caveats
 
@@ -94,7 +94,7 @@ The image is plain Docker, so `fly deploy`, Railway or any container host works.
 | `WEB_CONCURRENCY` | no | Worker processes (default 2) |
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | no | `workers × (pool + overflow)` must stay under the database's connection limit |
 | `CORS_ORIGINS` | no | Comma-separated. Empty means same-origin only, which is the production arrangement |
-| `SMTP_*` | no | Unset means verification codes are logged instead of emailed |
+| `SMTP_*` | no | Unset means verification codes are printed in development, and not delivered at all in production |
 
 ### Degraded mode
 

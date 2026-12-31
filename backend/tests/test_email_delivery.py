@@ -5,6 +5,7 @@ No test reaches the network; the provider call itself is replaced.
 
 import io
 import urllib.error
+from dataclasses import replace
 
 import pytest
 
@@ -128,6 +129,25 @@ def test_a_provider_failure_never_raises(mail_env, monkeypatch, capsys, error, r
     mail_env(RESEND_API_KEY="key")
     assert email_service.send_otp_email("a@example.test", "123456") is False
     assert reason in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("configured", [True, False])
+def test_production_never_prints_codes_or_links(mail_env, monkeypatch, capsys, configured):
+    def fail(*_):
+        raise TimeoutError("slow")
+
+    monkeypatch.setattr(email_service, "_post_json", fail)
+    monkeypatch.setattr(
+        email_service, "settings", replace(email_service.settings, environment="production",
+                                           secret_key="k" * 40)
+    )
+    if configured:
+        mail_env(RESEND_API_KEY="key")
+    email_service.send_otp_email("a@example.test", "123456")
+    email_service.send_password_reset_email("a@example.test", "https://x.test/?reset=sesame")
+    printed = capsys.readouterr().out
+    assert "a@example.test" in printed
+    assert "123456" not in printed and "sesame" not in printed
 
 
 def test_a_bad_smtp_port_is_a_failed_delivery(mail_env):

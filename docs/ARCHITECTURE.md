@@ -454,7 +454,7 @@ docker run -p 8000:8000 -e DATABASE_URL=... -e SECRET_KEY=... endurancehub
 | `ENVIRONMENT` | no | `development`; set `production` to enable strict validation and HSTS, and to hide `/docs` |
 | `REDIS_URL` | no | Degraded mode: no revocation, local rate limits, no cache |
 | `SENTRY_DSN` | no | No error reporting |
-| `BREVO_API_KEY` + `MAIL_FROM` | no | Codes and reset links are logged instead of emailed |
+| `BREVO_API_KEY` + `MAIL_FROM` | no | Nothing is emailed. Codes and links are printed in development, withheld in production |
 | `WEB_CONCURRENCY` | no | 2 workers |
 | `CORS_ORIGINS` | no | Same-origin only |
 

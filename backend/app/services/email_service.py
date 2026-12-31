@@ -9,8 +9,9 @@ the Gmail credentials are. HTTPS on 443 is never blocked.
 Nothing here raises. Email is a SUPPORTING service: the account row is
 committed before the message is sent, so a delivery failure must not turn
 a successful registration into a 500. When every transport is unavailable
-the content goes to the console, which keeps a deployment usable while mail is
-being configured.
+the content goes to the console, which keeps a development setup usable while
+mail is being configured. In production the code or link is withheld: anyone
+able to read the logs could otherwise take over the account.
 """
 import json
 import logging
@@ -22,6 +23,7 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import Protocol
 
+from app.config import settings
 from app.services.otp_service import OTP_POLICY
 from app.services.password_reset_service import RESET_LIFETIME_MINUTES
 
@@ -73,10 +75,14 @@ class ConsoleNotifier:
     def send(self, message: Message) -> None:
         # Printed rather than logged so it survives any log-level
         # configuration; this is the escape hatch that keeps a
-        # half-configured deploy usable.
+        # half-configured development setup usable.
+        content = message.essence
+        if settings.is_production:
+            # A reset link in the logs is a working key to the account.
+            content = "Content withheld in production. Fix the mail settings, then resend."
         rule = "=" * 60
         print(
-            f"\n{rule}\n  [{self._reason}] for {message.to}:\n  {message.essence}\n{rule}\n",
+            f"\n{rule}\n  [{self._reason}] for {message.to}:\n  {content}\n{rule}\n",
             flush=True,
         )
 

@@ -32,7 +32,8 @@ services:
       - key: SENTRY_DSN
         sync: false
       # Render blocks outbound SMTP, so mail goes over an HTTPS API.
-      # Set one of these in the dashboard; unset means codes are logged.
+      # Set one of these in the dashboard; unset means nobody
+      # can verify an account or reset a password.
       - key: BREVO_API_KEY
         sync: false
       - key: MAIL_FROM
