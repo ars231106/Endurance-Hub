@@ -45,7 +45,9 @@ question *and* fixes something real.
       and as FIT is recognised too.
 - [x] **Locust load test** — `backend/loadtest`. It found requests locking
       up while waiting for database connections; with that fixed, dashboard
-      p95 at 20 users went from 13.0 s to 3.2 s on one PC.
+      p95 at 20 users went from 13.0 s to 3.2 s. Both were measured on the
+      same development PC on 28 December, so compare them only with each
+      other; the table under Numbers is from a different machine.
 
 The last one matters more than it looks. "I added caching" is a claim;
 "p95 went from X to Y at N concurrent users, measured" is evidence.
@@ -123,6 +125,10 @@ Measured on 31 December 2026 by the **Load test** workflow, on a GitHub
 machine with two workers, as in production. One dashboard is eight requests.
 5,000 athletes have 1.2 million sessions. Nothing failed in any run; the
 200-user rows are two runs each.
+
+These are not comparable with the 13.0 s and 3.2 s in section 2, which are
+before and after one fix on a development PC. The load test only compares
+two versions on the same machine.
 
 | Athletes in the database | Cache | Using it at once | Median | p95 | Dashboards/s |
 |---|---|---|---|---|---|
