@@ -25,18 +25,16 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.constants import (
-    DEFAULT_THRESHOLD_PACE,
-    DISTANCE_TYPES,
     RIEGEL_EXPONENT,
     RIEGEL_MAX_FACTOR,
     THRESHOLD_LOOKBACK_DAYS,
-    THRESHOLD_MIN_KM,
     THRESHOLD_MIN_MINUTES,
     THRESHOLD_SHORT_MIN_MINUTES,
     THRESHOLD_TARGET_MINUTES,
 )
 from app.databases.database import get_db
 from app.dependencies import get_current_user, local_today
+from app.domain.sports import DISTANCE_SPORTS
 from app.models.activity import Activity
 from app.models.user import User
 from app.services import cache
@@ -441,7 +439,7 @@ def thresholds(
             .filter(
                 Activity.user_id == current_user.id,
                 Activity.date >= cutoff,
-                Activity.activity_type.in_(sorted(DISTANCE_TYPES)),
+                Activity.activity_type.in_(sorted(DISTANCE_SPORTS)),
                 HAS_DISTANCE,
                 Activity.duration_min >= THRESHOLD_SHORT_MIN_MINUTES,
             )
@@ -454,7 +452,7 @@ def thresholds(
 
         for a in candidates:
             pace = a.duration_min / a.distance_km
-            min_km = THRESHOLD_MIN_KM.get(a.activity_type, 3.0)
+            min_km = DISTANCE_SPORTS[a.activity_type].threshold_min_km
 
             if a.duration_min >= THRESHOLD_MIN_MINUTES and a.distance_km >= min_km:
                 counts[a.activity_type] = counts.get(a.activity_type, 0) + 1
@@ -481,7 +479,7 @@ def thresholds(
             return info
 
         out = {}
-        for sport in DISTANCE_TYPES:
+        for sport, rules in DISTANCE_SPORTS.items():
             if sport in best_full:
                 pace, a = best_full[sport]
                 entry = {
@@ -497,16 +495,16 @@ def thresholds(
                     "source": "estimated",
                     "qualifying_sessions": 0,
                     "based_on": based_on(a, raw),
-                    "needs_km": THRESHOLD_MIN_KM.get(sport, 3.0),
+                    "needs_km": rules.threshold_min_km,
                     "needs_minutes": THRESHOLD_MIN_MINUTES,
                 }
             else:
                 entry = {
-                    "threshold_pace_min_per_km": DEFAULT_THRESHOLD_PACE[sport],
+                    "threshold_pace_min_per_km": rules.default_threshold_pace,
                     "source": "default",
                     "qualifying_sessions": 0,
                     "based_on": None,
-                    "needs_km": THRESHOLD_MIN_KM.get(sport, 3.0),
+                    "needs_km": rules.threshold_min_km,
                     "needs_minutes": THRESHOLD_MIN_MINUTES,
                 }
 

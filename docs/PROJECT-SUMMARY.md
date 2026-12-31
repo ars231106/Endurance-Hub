@@ -61,7 +61,8 @@ Endurance-Hub/
 └── backend/
     ├── app/
     │   ├── main.py            app assembly, CORS, static mount, error handler
-    │   ├── constants.py       28-sport taxonomy, threshold minimums/defaults
+    │   ├── constants.py       threshold-estimate tuning
+    │   ├── domain/            sports.py: 28-sport registry, no framework imports
     │   ├── dependencies.py    get_current_user (OAuth2 bearer → User)
     │   ├── env_loader.py      reads .env without external deps
     │   ├── api/               auth.py, activities.py, analytics.py
@@ -96,7 +97,7 @@ Constraints enforced at the database level, not just in Python: unique email, no
 
 ## 5. Sport taxonomy (28 types, 4 categories)
 
-Single source of truth in `app/constants.py`, mirrored in the frontend.
+Single source of truth in `app/domain/sports.py`, mirrored in the frontend.
 
 - **Distance** (record km + duration + RPE): run, ride, swim, row, hike, walk
 - **Strength** (duration + RPE only): strength, crossfit, calisthenics, hiit

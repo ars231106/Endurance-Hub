@@ -56,7 +56,7 @@ One commit per pattern, so each is reviewable and explicable on its own.
 - [ ] **Repository + Unit of Work** — services never touch SQLAlchemy;
       tests use in-memory repositories
 - [ ] **Pure-Python domain layer**, no FastAPI or SQLAlchemy imports
-- [ ] **Sport registry** with `DistanceActivity` / `DurationActivity`
+- [x] **Sport registry** with `DistanceActivity` / `DurationActivity`
       subclasses, replacing the `if` chains
 - [ ] **`Metric` interface + registry** for ACWR, monotony, strain,
       mileage; `/analytics/{name}` resolves through it

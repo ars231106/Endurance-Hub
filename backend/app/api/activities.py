@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.api.analytics import invalidate_user_cache
-from app.constants import DISTANCE_TYPES
 from app.databases.database import get_db
 from app.dependencies import get_current_user, local_today
+from app.domain.sports import sport_named
 from app.models.activity import Activity
 from app.models.user import User
 from app.schemas.activity_schemas import ActivityCreate, ActivityOut, ActivityUpdate
@@ -198,14 +198,14 @@ def update_activity(
 
     # Switching type can invalidate the distance, so re-check the pairing
     # against the final state of the row.
-    if activity.activity_type in DISTANCE_TYPES:
-        if activity.distance_km is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"'{activity.activity_type}' requires a distance in km",
-            )
-    else:
-        activity.distance_km = None
+    try:
+        activity.distance_km = sport_named(activity.activity_type).distance_to_store(
+            activity.distance_km
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from None
 
     db.commit()
     db.refresh(activity)
