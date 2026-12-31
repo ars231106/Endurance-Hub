@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ars231106/Endurance-Hub/actions/workflows/ci.yml/badge.svg)](https://github.com/ars231106/Endurance-Hub/actions/workflows/ci.yml)
 
-**Live demo:** [endurancehub-dyq3.onrender.com](https://endurancehub-dyq3.onrender.com) · **API docs:** [/docs](https://endurancehub-dyq3.onrender.com/docs)
+**Live demo:** [endurancehub-dyq3.onrender.com](https://endurancehub-dyq3.onrender.com) · **Design and trade-offs:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 > Hosted on a free tier that sleeps when idle — the first request may take up to a minute to wake.
 
@@ -15,12 +15,14 @@ An endurance training analytics platform for runners, cyclists and endurance ath
 - **Account deletion with grace period** — password-confirmed soft delete, 5-day cancellation window, automatic purge of all user data
 - **28 sports across 4 categories** — distance sports (run, ride, swim, row, hike, walk) record kilometres; strength work, team/racket sports and classes are logged with duration and effort only
 - **Activity logging** — full CRUD for workouts (type, distance, duration, RPE, date, notes), strictly scoped to the logged-in user
+- **GPX and FIT import** — upload the file a watch recorded; it is read in the background, and the same session uploaded twice, even as GPX and then FIT, is saved once
 - **Per-sport weekly goals** — a target per sport, in km for distance sports and minutes for everything else
 - **Analytics engine** — weekly mileage, session-RPE training load, average pace, personal records, streak tracking
 - **Training status** — acute:chronic workload ratio, Foster monotony and strain, computed from logged load with no sensors required
+- **Race predictions** — expected 5K, 10K, half-marathon and marathon times
 - **Estimated RPE** — suggests an effort score two ways: from average heart rate (Karvonen heart-rate reserve, for any sport) or from pace against an estimated threshold pace (all six distance sports)
 - **Wearable-friendly** — optional heart-rate profile (birth year, resting HR, max HR) and per-session average HR
-- **Dashboard frontend** — single-page app with live stats, an 8-week training chart and inline editing
+- **Dashboard** — responsive React app with live stats, a 4, 8 or 12-week training chart, inline editing and dark mode
 
 ## Tech stack
 
@@ -28,25 +30,33 @@ An endurance training analytics platform for runners, cyclists and endurance ath
 |---|---|
 | API | FastAPI (Python) |
 | Database | PostgreSQL |
-| ORM | SQLAlchemy |
+| Cache | Redis: analytics cache, rate limits, token revocation. Optional — the app runs without it |
+| ORM | SQLAlchemy 2, with Alembic migrations |
 | Validation | Pydantic v2 |
 | Auth | JWT (PyJWT) + bcrypt |
 | Frontend | React + TypeScript + Chart.js, built with Vite |
+| Hosting | Docker on Render, PostgreSQL on Neon |
 
 ## Architecture
 
 ```
-Client (frontend/, React)
+Client (frontend/, React + TypeScript)
    ↓ HTTP + JWT
-FastAPI routers        (app/api)        - endpoints only
+FastAPI routers        (app/api)              endpoints only
+   ↓ validated by Pydantic schemas (app/schemas)
+Services               (app/services)         one use case each: log a session, import a file
+   ↓                          ↘
+Unit of Work           (app/unit_of_work.py)   Domain  (app/domain)
+   commits once, then announces                sports, load metrics, pacing, RPE, streaks:
+   what changed                                plain Python, no framework or database
+   ↓                          ↘
+Repositories           (app/repositories)      Observers (app/services/observers.py)
+   every query on activities                   clear the cached analytics
+   and import jobs                             ↓
+   ↓                                           Redis (optional)
+SQLAlchemy models      (app/models)
    ↓
-Pydantic schemas       (app/schemas)    - request/response validation
-   ↓
-Services               (app/services)   - hashing, JWT logic
-   ↓
-SQLAlchemy models      (app/models)     - table definitions
-   ↓
-PostgreSQL             (app/databases)  - engine, sessions, DI
+PostgreSQL             (app/databases)        engine, sessions, Alembic migrations
 ```
 
 Authentication is dependency-injected: any endpoint adds `Depends(get_current_user)` and receives the verified `User` object, or the request is rejected with 401 before the endpoint body runs.
@@ -66,13 +76,12 @@ venv\Scripts\activate        # Windows
 pip install -r requirements.txt
 
 # No manual migrations needed - the app applies pending Alembic
-# migrations itself at startup (see app/databases/migrations.py). The individual
-# migrate_*.py scripts remain for reference and one-off use.
+# migrations itself at startup (see app/databases/migrations.py).
 
 uvicorn app.main:app --reload
 ```
 
-API runs at `http://localhost:8000` — interactive docs at `http://localhost:8000/docs`.
+API runs at `http://localhost:8000` — interactive docs at `http://localhost:8000/docs` (local only; switched off in production).
 
 Configuration is via environment variables (sensible dev defaults are built in):
 
@@ -80,6 +89,7 @@ Configuration is via environment variables (sensible dev defaults are built in):
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string |
 | `SECRET_KEY` | JWT signing key — **always override in production** |
+| `REDIS_URL` | Optional. Unset = no cache, rate limits kept per process, and a logged-out access token works until it expires |
 | `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `SMTP_PORT` | Optional. Set all three (e.g. Gmail + app password) to send real OTP emails; unset = codes print to the server console, except in production |
 
 The easiest way to set these: copy `backend/.env.example` to `backend/.env` and fill it in — it loads automatically at startup and is gitignored.
@@ -130,6 +140,13 @@ Merging to `main` deploys automatically. See [docs/DEPLOYMENT.md](docs/DEPLOYMEN
 | POST | `/verify-email` | — | Submit OTP; returns a JWT on success |
 | POST | `/resend-otp` | — | Re-send the code (60s cooldown) |
 | POST | `/login` | — | Exchange credentials for a JWT (verified accounts only) |
+| POST | `/refresh` | — | Exchange a refresh token for a new pair |
+| POST | `/logout` | ✓ | End this session |
+| POST | `/logout-all` | ✓ | End every session on the account |
+| POST | `/forgot-password` | — | Start a password reset by email |
+| POST | `/reset-password` | — | Finish it with a new password |
+| POST | `/me/change-password` | ✓ | Change password while signed in |
+| GET | `/me/export` | ✓ | Download everything stored about the account |
 | GET | `/me` | ✓ | Current user profile |
 | PUT | `/me/profile` | ✓ | Update heart-rate profile (birth year, resting HR, max HR) |
 | POST | `/me/delete` | ✓ | Schedule account deletion (password confirm, 5-day grace) |
