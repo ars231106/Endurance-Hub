@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { messageOf } from "../api/client";
-import { createActivity, suggestRpe, updateActivity } from "../api/endpoints";
+import { createActivity, importFile, suggestRpe, updateActivity } from "../api/endpoints";
 import type { Activity, ActivityInput, RpeSuggestion, Thresholds, User } from "../api/types";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
@@ -33,6 +33,9 @@ function useRpeSuggestion({ sport, distance, duration, hr }: Reading) {
   return enough && answer?.sport === sport ? answer.suggestion : null;
 }
 
+// The server's own limit. Checked here too, to save a long wait for a refusal.
+const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+
 interface Props {
   me: User;
   thresholds: Thresholds;
@@ -55,6 +58,7 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
   const attempt = useRef<{ sent: string; key: string } | null>(null);
   const distanceInput = useRef<HTMLInputElement>(null);
   const durationInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   // Only distance sports have the field: a bench press session has no
   // kilometres, and the API drops any it is sent.
@@ -96,6 +100,21 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
     }
   };
 
+  const importWorkout = async (file: File | undefined) => {
+    if (!file || saving) return;
+    if (file.size > MAX_IMPORT_BYTES) { setError("That file is over 10 MB."); return; }
+    setError("");
+    setSaving(true);
+    try {
+      const { created } = await importFile(file, sport);
+      if (created) { onSaved(created > 1 ? `${created} sessions imported` : "Session imported"); return; }
+      setError("You have already imported this workout.");
+    } catch (e) {
+      setError(messageOf(e));
+    }
+    setSaving(false);
+  };
+
   return (
     <Modal title={editing ? "Edit session" : "Log a session"} onClose={onClose}>
       <p className="sub">{editing ? "Update anything below." : "Pick a category, then a sport."}</p>
@@ -114,6 +133,21 @@ export function LogModal({ me, thresholds, editing, onClose, onSaved, onOpenProf
           </button>
         ))}
       </div>
+
+      {!editing && (
+        <div className="rpe-suggest hint">
+          <Icon name="clipboard" />
+          <span>Recorded it on a watch? Import the <b>GPX</b> or <b>FIT</b> file.<br />
+            <small>If the file doesn't name a sport, it is saved as {meta(sport).label}.</small>
+          </span>
+          <button disabled={saving} onClick={() => fileInput.current?.click()}>Choose file</button>
+          <input ref={fileInput} type="file" accept=".gpx,.fit" hidden aria-label="Workout file"
+            onChange={(e) => {
+              void importWorkout(e.target.files?.[0]);
+              e.target.value = ""; // so choosing the same file again is a change
+            }} />
+        </div>
+      )}
 
       <div className="mgrid" style={{ marginTop: 14 }}>
         {needsDistance && (

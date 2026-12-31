@@ -329,3 +329,45 @@ describe("the dashboard", () => {
     await screen.findByText("Service unavailable");
   });
 });
+
+describe("importing a workout", () => {
+  const job = { id: 7, status: "pending", error: null, created: 0, duplicates: 0 };
+  const file = new File(["<gpx/>"], "run.gpx");
+  const choose = async () => {
+    await openSignedIn();
+    await user.click(screen.getAllByRole("button", { name: /Log activity/ })[0]!);
+    await user.upload(screen.getByLabelText("Workout file"), file);
+  };
+
+  test("the file is sent as it is, and waited for", async () => {
+    const api = fakeApi({
+      "POST /activities/import": () => ({ status: 202, body: job }),
+      "GET /activities/import/7": () => ok({ ...job, status: "done", created: 1 }),
+    });
+    await choose();
+    await screen.findByText("Session imported", {}, { timeout: 3000 });
+    const [sent] = api.to("POST /activities/import");
+    expect(sent!.body).toBe(file);
+    expect(sent!.path).toContain("sport=run");
+    expect(sent!.headers["Content-Type"]).toBe("application/octet-stream");
+  });
+
+  test.each([
+    [{ ...job, status: "failed", error: "This GPX file is damaged" }, "This GPX file is damaged"],
+    [{ ...job, status: "done", duplicates: 1 }, "You have already imported this workout."],
+  ])("the form stays open and says what went wrong", async (answer, message) => {
+    fakeApi({ "POST /activities/import": () => ({ status: 202, body: answer }) });
+    await choose();
+    await dialog().findByText(message);
+    expect(button("Log session")).toHaveProperty("disabled", false);
+  });
+});
+
+test("race predictions leave out what the running says nothing about", async () => {
+  const race = (name: string, minutes: number | null) =>
+    ({ race: name, distance_km: 5, predicted_min: minutes, pace_min_per_km: null, based_on: null });
+  fakeApi({ "GET /analytics/race-predictions": () => ok([race("Half marathon", 95), race("Marathon", null)]) });
+  await openSignedIn();
+  expect(screen.getByText("Half marathon").parentElement!.textContent).toBe("Half marathon1h 35m");
+  expect(screen.getByText("Marathon").parentElement!.textContent).toBe("Marathon–");
+});

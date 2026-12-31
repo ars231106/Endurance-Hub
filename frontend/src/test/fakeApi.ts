@@ -46,6 +46,7 @@ export function fakeApi(overrides: Record<string, Route> = {}, activities: Activ
       monotony_status: "healthy variation", strain: 360, history_days: 40, daily_load: Array(28).fill(10),
     }),
     "GET /analytics/thresholds": () => ok({}),
+    "GET /analytics/race-predictions": () => ok([]),
     "GET /activities": ({ path }) => {
       const query = new URLSearchParams(path.split("?")[1]);
       const from = Number(query.get("offset"));
@@ -63,7 +64,7 @@ export function fakeApi(overrides: Record<string, Route> = {}, activities: Activ
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     const call: Call = {
       method: init.method ?? "GET", path, headers: init.headers as Record<string, string>,
-      body: init.body ? JSON.parse(init.body as string) : undefined,
+      body: typeof init.body === "string" ? JSON.parse(init.body) : init.body,
     };
     calls.push(call);
     const route = routes[`${call.method} ${path.split("?")[0]}`];

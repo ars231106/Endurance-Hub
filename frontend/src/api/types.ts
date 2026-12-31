@@ -46,6 +46,14 @@ export interface ActivityInput {
   notes: string | null;
 }
 
+export interface ImportJob {
+  id: number;
+  status: "pending" | "done" | "failed";
+  error: string | null;
+  created: number;
+  duplicates: number;
+}
+
 export interface RpeQuery {
   activity_type: string;
   distance_km: number | null;
@@ -129,6 +137,14 @@ export interface Threshold {
   needs_minutes?: number;
   is_default: boolean;
   lookback_days: number;
+}
+
+export interface RacePrediction {
+  race: string;
+  distance_km: number;
+  predicted_min: number | null;
+  pace_min_per_km: number | null;
+  based_on: ThresholdBasis | null;
 }
 
 export type Thresholds = Partial<Record<string, Threshold>>;

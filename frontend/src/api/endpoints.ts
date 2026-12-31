@@ -1,6 +1,6 @@
 import { accessToken, clearTokens, request } from "./client";
 import type {
-  Activity, ActivityInput, LoadMetrics, ProfileUpdate, Records, RpeQuery, RpeSuggestion,
+  Activity, ActivityInput, ImportJob, LoadMetrics, ProfileUpdate, RacePrediction, Records, RpeQuery, RpeSuggestion,
   Streak, Summary, Thresholds, Token, User, Week,
 } from "./types";
 
@@ -33,6 +33,21 @@ export const deleteActivity = (id: number) => request<void>("DELETE", `/activiti
 export const suggestRpe = (body: RpeQuery) =>
   request<RpeSuggestion | null>("POST", "/activities/suggest-rpe", body);
 
+const ASK_AGAIN_MS = 700;
+const GIVE_UP_AFTER = 90;
+
+/* The server answers an upload at once and reads the file afterwards, so this
+   asks until it has finished. */
+export async function importFile(file: Blob, sport: string): Promise<ImportJob> {
+  let job = await request<ImportJob>("POST", `/activities/import?sport=${sport}`, file);
+  for (let asked = 0; job.status === "pending" && asked < GIVE_UP_AFTER; asked++) {
+    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+    job = await request<ImportJob>("GET", `/activities/import/${job.id}`);
+  }
+  if (job.status === "done") return job;
+  throw new Error(job.error ?? "The import is taking too long. Look for the session in a few minutes.");
+}
+
 export const PAGE = 200;
 export const getActivities = (offset = 0) =>
   request<Activity[]>("GET", `/activities?limit=${PAGE}&offset=${offset}`);
@@ -48,11 +63,12 @@ export interface DashboardData {
   activities: Activity[];
   status: LoadMetrics;
   thresholds: Thresholds;
+  races: RacePrediction[];
 }
 
 // Everything together, so every widget agrees with the database.
 export async function getDashboard(weeks: number): Promise<DashboardData> {
-  const [summary, weekly, records, streak, activities, status, thresholds] = await Promise.all([
+  const [summary, weekly, records, streak, activities, status, thresholds, races] = await Promise.all([
     request<Summary>("GET", "/analytics/summary"),
     getWeekly(weeks),
     request<Records>("GET", "/analytics/records"),
@@ -60,8 +76,9 @@ export async function getDashboard(weeks: number): Promise<DashboardData> {
     getActivities(),
     request<LoadMetrics>("GET", "/analytics/load-metrics"),
     request<Thresholds>("GET", "/analytics/thresholds"),
+    request<RacePrediction[]>("GET", "/analytics/race-predictions"),
   ]);
-  return { summary, weekly, records, streak, activities, status, thresholds };
+  return { summary, weekly, records, streak, activities, status, thresholds, races };
 }
 
 /* The server is told so the refresh token is revoked rather than left live
