@@ -135,6 +135,8 @@ Merging to `main` deploys automatically. See [docs/DEPLOYMENT.md](docs/DEPLOYMEN
 | POST | `/me/delete` | ✓ | Schedule account deletion (password confirm, 5-day grace) |
 | POST | `/me/cancel-deletion` | ✓ | Cancel a scheduled deletion |
 | POST | `/activities` | ✓ | Log a workout |
+| POST | `/activities/import` | ✓ | Upload a GPX or FIT file; answers with a job |
+| GET | `/activities/import/{id}` | ✓ | How that import went |
 | POST | `/activities/suggest-rpe` | ✓ | Suggest an effort score from heart rate or pace |
 | GET | `/activities` | ✓ | List workouts (paginated, newest first) |
 | GET | `/activities/{id}` | ✓ | Single workout |
@@ -147,11 +149,9 @@ Merging to `main` deploys automatically. See [docs/DEPLOYMENT.md](docs/DEPLOYMEN
 | GET | `/analytics/by-sport` | ✓ | Totals grouped by sport |
 | GET | `/analytics/load-metrics` | ✓ | ACWR, Foster monotony, strain, 28-day load series |
 | GET | `/analytics/thresholds` | ✓ | Estimated threshold pace per distance sport |
+| GET | `/analytics/race-predictions` | ✓ | Expected 5K to marathon times |
 | GET | `/health` | — | Liveness probe |
 
 ## Roadmap
 
-- GPX/FIT file upload and parsing
-- Goal setting and progress tracking
-- Alembic migrations
-- Deployment (Docker + cloud Postgres)
+What is done, what is left and why: [docs/ROADMAP.md](docs/ROADMAP.md).

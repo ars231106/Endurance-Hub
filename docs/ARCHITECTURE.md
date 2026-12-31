@@ -68,7 +68,7 @@ A single `GET /analytics/summary` from end to end:
 6.  Route matching             → analytics.summary
 7.  get_db                     checks out a pooled connection
 8.  get_current_user           verify signature → type → revocation → DB lookup
-9.  Cache read                 analytics:{user_id}:summary
+9.  Cache read                 under this user's current generation
 10. On miss: ONE SQL aggregate → single row
 11. Cache write                60s TTL
 12. Serialisation              response_model strips anything not declared
@@ -94,6 +94,7 @@ service.
 
 ```
 users ──1:N──> activities
+  ├──1:N──> import_jobs
   │
   ├──(by email)──> email_otps
   └──(by email)──> password_resets
@@ -104,7 +105,11 @@ users(id PK, name, email UNIQUE, password_hash, is_verified,
       delete_requested_at, birth_year, resting_hr, max_hr)
 
 activities(id PK, user_id FK→users, activity_type, distance_km NULL,
-           duration_min, rpe, avg_hr NULL, date, notes)
+           duration_min, rpe, avg_hr NULL, date, notes,
+           source NULL, external_id NULL)
+
+import_jobs(id PK, user_id FK→users, status, error NULL,
+            created, duplicates, created_at)
 
 email_otps(id PK, email, code, expires_at, attempts, created_at)
 
@@ -120,6 +125,7 @@ password_resets(id PK, email, token_hash UNIQUE, expires_at,
 | `activities.user_id` | ownership filter on every query |
 | `activities.date` | date-range scans |
 | `activities(user_id, date)` | the shape analytics actually uses |
+| `activities(user_id, source, external_id)` (unique) | a workout imported twice is logged once |
 
 The composite index is the one that matters. Every analytics query filters
 `user_id` and ranges or orders on `date`; with only the single-column
@@ -209,6 +215,7 @@ training load = duration × RPE          (session-RPE method)
 | `/streak` | consecutive active days |
 | `/load-metrics` | ACWR, Foster monotony, strain |
 | `/thresholds` | estimated threshold pace per sport |
+| `/race-predictions` | 5K to marathon times, by Riegel's formula |
 | `/by-sport` | totals grouped by sport |
 | `/{name}` | one metric from the registry: `acwr`, `monotony`, `strain`, `mileage` |
 
@@ -258,12 +265,31 @@ beat a marginal gain.
 
 ### Caching
 
-Keyed `analytics:{user_id}:{endpoint}:{params}`, 60-second TTL, invalidated
-on any write to that user's activities.
+60-second TTL, invalidated on any write to that user's activities. Each user
+has a random *generation* that is part of every key; a write replaces it, so
+everything cached before is unreachable at once. Deleting the keys instead
+meant scanning every user's, and an answer computed before the write could
+still be stored after it.
+
+The write path does not know this. It announces `ActivityLogged`, `Updated`
+or `Deleted` once the change is committed, and the cache is one listener
+(`app/services/observers.py`).
 
 The user id in the key is not decoration — serving one athlete's data to
 another is the worst bug a cache can have, so the key makes it structurally
 impossible rather than relying on care.
+
+### Importing files
+
+`POST /activities/import` takes the raw bytes of a GPX or FIT file and
+answers 202 with a job; the browser asks how it went. The file is chosen by
+content, not name, and read by an adapter in `app/importers`.
+
+Both parsers are ours. They read bytes from strangers, and need one message
+out of a large format: a dependency would be more code to trust, not less.
+XML with a DOCTYPE is refused, which is what entity attacks need, and a FIT
+file must match its checksum. The file itself is never stored, because every
+run starts at somebody's front door.
 
 ---
 
@@ -280,6 +306,7 @@ ending it.
 | Migration fails | Logged as error, app boots on the existing schema | A schema that may already be correct should not prevent startup; `/ready` catches a genuinely broken one |
 | Neon idle-sleep drops a pooled connection | Transparent reconnect | `pool_pre_ping` tests before handing out |
 | Slow query | Killed at 15s | `statement_timeout`, so one query cannot hold a connection and starve the pool |
+| Restart during an import | The job reports itself failed after 5 minutes | Nothing was saved, and uploading again cannot duplicate |
 | Worker wedges | Killed and replaced | gunicorn `--timeout 60`, `--max-requests 2000` |
 
 **`/health` vs `/ready` is a deliberate distinction**, not duplication:
@@ -335,6 +362,10 @@ missing `if` leaks it. Filtering makes the wrong row unfetchable.
 Free Render instance, 2 workers, 512 MB. Roughly **50–100 concurrent
 users** before latency degrades. First request after idle pays a ~50s cold
 start — a free-tier property, not an architectural one.
+
+Measured on a larger machine, two workers served about 40 dashboards a
+second, and 5,000 athletes were as fast as 200. See the numbers in
+[ROADMAP.md](ROADMAP.md#numbers).
 
 ### What the design already supports
 
@@ -401,14 +432,14 @@ why they were worth getting right at this size.
 
 Stated plainly, because knowing the gaps is the point of the document.
 
-- **No backups.** Neon's free tier has none. A paid tier plus a *tested*
-  restore is the first thing to buy.
-- **No staging environment.** CI gates deployment, but there is nowhere to
-  verify a release before users see it.
+- **No point-in-time recovery.** A nightly dump is taken, restored and
+  checked, so the worst case is losing a day.
+- **No staging environment** yet. `render.staging.yaml` describes one.
 - **No distributed tracing.** Request ids correlate logs within this
   service; there is nothing to correlate across services yet because there
   is only one.
-- **No load testing.** Capacity figures above are reasoned, not measured.
+- **Render's own capacity is not measured.** The load test runs on a GitHub
+  machine, because production is one small instance with real users on it.
 - **Migrations run on every instance boot.** Correct today, wrong at scale.
 - **No audit log.** Security-relevant events are logged but not stored
   queryably.

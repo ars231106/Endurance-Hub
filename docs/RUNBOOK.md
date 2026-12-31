@@ -125,6 +125,15 @@ to pay for Neon's paid tier, not to write more scripts.
 
 ---
 
+### Staging
+
+`render.staging.yaml` creates a second free service with its own database of
+1,000 made-up athletes. Render → New → Blueprint → this repository, and give
+that file as the path. Two things to know first: free services share one
+monthly allowance of hours, and Render deletes a free database after 30 days.
+
+---
+
 ## 6. Suspected credential leak
 
 In order, fastest first:
@@ -161,6 +170,6 @@ Rate limits are already enforced per IP and per account (see
 |---|---|
 | Weekly | Dependabot PRs — merge the green ones |
 | Weekly | Backup workflow ran and the artifact is non-empty |
-| Monthly | **Actually restore a backup** into a Neon branch. An untested backup is not a backup |
+| Monthly | Practise §5 by hand. The workflow restores every dump, but not into Neon and not by a person in a hurry |
 | Monthly | `pip-audit` output in the Security job |
 | On every deploy | the smoke test in the deploy job does this for you |

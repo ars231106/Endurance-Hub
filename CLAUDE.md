@@ -35,7 +35,7 @@ tests; if you can run pytest directly, just do that.
 
 ## State of play
 
-Everything through migration `0004` is committed; there is no outstanding
+Everything through migration `0005` is committed; there is no outstanding
 change set. The full suite passes on SQLite and Postgres, and
 `alembic check` reports no drift.
 
@@ -106,7 +106,5 @@ twice.
 
 ## Next up
 
-Follow `docs/ROADMAP.md` in order. Section 2 (concurrency, caching,
-measurement) first - what remains there improves the running service *and*
-carries the most weight in a design discussion, so it pays twice. Its two
-live bugs, the OTP attempt counter and UTC streaks, are fixed.
+What is left in `docs/ROADMAP.md` needs its owner: a Strava API application,
+the backup secrets, branch protection and creating the staging service.
