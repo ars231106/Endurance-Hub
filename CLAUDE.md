@@ -106,5 +106,5 @@ twice.
 
 ## Next up
 
-What is left in `docs/ROADMAP.md` needs its owner: a Strava API application,
-the backup secrets, branch protection and creating the staging service.
+What is left in `docs/ROADMAP.md` needs its owner: a Strava API application
+and creating the staging service.

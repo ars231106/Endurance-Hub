@@ -4,6 +4,7 @@ import {
 } from "chart.js";
 import { useEffect, useRef } from "react";
 import type { Week } from "../api/types";
+import { useInView, wantsCalm } from "../lib/motion";
 import { cssVar, useIsDark } from "../lib/theme";
 
 Chart.register(BarController, BarElement, CategoryScale, Legend, LinearScale, LineController,
@@ -13,32 +14,34 @@ Chart.register(BarController, BarElement, CategoryScale, Legend, LinearScale, Li
 export function VolumeChart({ weekly }: { weekly: Week[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const isDark = useIsDark();
+  const [box, seen] = useInView();
   useEffect(() => {
-    if (!canvas.current || !weekly.length) return;
+    if (!canvas.current || !weekly.length || !seen) return;
     const muted = cssVar("--muted"), grid = cssVar("--border");
-    const accent = cssVar("--accent"), accent2 = cssVar("--accent2");
-    const ticks = { color: muted, font: { size: 10 } };
+    const ink = cssVar("--text"), red = cssVar("--accent");
+    const font = { family: "Barlow, Arial, sans-serif", size: 14 };
+    const ticks = { color: muted, font };
     const chart = new Chart(canvas.current, {
       data: {
         labels: weekly.map((w) => w.week_start.slice(5)),
         datasets: [
-          { type: "bar", label: "km", data: weekly.map((w) => w.distance_km), backgroundColor: accent, borderRadius: 5, yAxisID: "y" },
-          { type: "line", label: "load", data: weekly.map((w) => w.training_load), borderColor: accent2, backgroundColor: accent2, tension: 0.35, pointRadius: 2, yAxisID: "y1" },
+          { type: "bar", label: "Distance (km)", data: weekly.map((w) => w.distance_km), backgroundColor: ink, yAxisID: "y" },
+          { type: "line", order: -1, label: "Load", data: weekly.map((w) => w.training_load), borderColor: red, backgroundColor: red, borderWidth: 3, pointRadius: 4, yAxisID: "y1" },
         ],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        animation: { duration: 800, easing: "easeOutQuart" },
-        plugins: { legend: { labels: { color: muted, boxWidth: 12, font: { size: 11 } } } },
+        animation: wantsCalm() ? false : { duration: 900, easing: "easeOutQuart" },
+        plugins: { legend: { labels: { color: muted, boxWidth: 14, font } } },
         scales: {
           x: { ticks, grid: { display: false } },
-          y: { ticks, grid: { color: grid } },
-          y1: { position: "right", ticks, grid: { drawOnChartArea: false } },
+          y: { beginAtZero: true, ticks, grid: { color: grid } },
+          y1: { beginAtZero: true, position: "right", ticks, grid: { drawOnChartArea: false } },
         },
       },
     });
     return () => chart.destroy();
     // isDark is a dependency because Chart.js bakes colours in when it draws.
-  }, [weekly, isDark]);
-  return <div className="chart-box wide"><canvas ref={canvas} /></div>;
+  }, [weekly, isDark, seen]);
+  return <div className="chart-box" ref={box}><canvas ref={canvas} /></div>;
 }

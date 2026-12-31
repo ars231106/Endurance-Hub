@@ -49,13 +49,13 @@ export function GoalsModal({ goals, onClose, onSave }: { goals: Goals; onClose: 
       <p className="sub">A target per sport, per week. Leave a sport at zero to hide it from your dashboard.</p>
       {CATEGORY_IDS.map((cat) => (
         <div key={cat}>
-          <div className="goal-group"><span><Icon name={CATEGORIES[cat].icon} /> {CATEGORIES[cat].label}</span>
+          <div className="goal-group"><h3>{CATEGORIES[cat].label}</h3>
             <span>{cat === "distance" ? "target in km" : "target in hr + min"}</span></div>
           {sportsIn(cat).map((sport) => {
             const { label, icon } = SPORTS[sport];
             return (
               <div className="goal-modal-row" key={sport}>
-                <div className="gm-ico"><Icon name={icon} /></div>
+                <Icon name={icon} />
                 <div className="gm-name">{label}</div>
                 {cat === "distance" ? <>
                   <NumberField id={`goal-${sport}`} label={`${label} km`} inputRef={sport === "run" ? first : undefined} size="w-goal"
@@ -96,20 +96,20 @@ export function ProfileModal({ me, onClose, onSaved }: { me: User; onClose: () =
 
   return (
     <Modal title="Heart-rate profile" onClose={onClose}>
-      <p className="sub">For users with a wearable. Everything here is optional — without it the app still works from pace and perceived effort.</p>
+      <p className="sub">For users with a wearable. Everything here is optional. Without it the app still works from pace and perceived effort.</p>
 
       <label htmlFor="p-birth">Year of birth <span className="opt">used to estimate max HR</span></label>
       <NumberField id="p-birth" inputRef={first} value={birth} onChange={setBirth} min={1900} max={new Date().getFullYear()} step={1} placeholder="2004" />
 
-      <label htmlFor="p-rest" style={{ marginTop: 12 }}>Resting heart rate <span className="opt">measured on waking</span></label>
+      <label htmlFor="p-rest">Resting heart rate <span className="opt">measured on waking</span></label>
       <NumberField id="p-rest" value={resting} onChange={setResting} min={25} max={120} step={1} placeholder="bpm" />
 
-      <label htmlFor="p-max" style={{ marginTop: 12 }}>Max heart rate <span className="opt">leave blank to estimate from age</span></label>
+      <label htmlFor="p-max">Max heart rate <span className="opt">leave blank to estimate from age</span></label>
       <NumberField id="p-max" value={max} onChange={setMax} min={100} max={230} step={1} placeholder={String(estimatedMaxHr(me)?.value ?? "bpm")} />
 
-      <div className="hr-explain">
+      <div className="hint-box top">
         <Icon name="pulse" />
-        <span>With a resting HR we use <b>heart rate reserve</b> (Karvonen), which places a session between your resting and max rather than as a raw percentage — the more accurate of the two. Without it we fall back to % of max HR.</span>
+        <span>With a resting HR we use <b>heart rate reserve</b> (Karvonen), which places a session between your resting and max rather than as a raw percentage. It is the more accurate of the two. Without it we fall back to % of max HR.</span>
       </div>
 
       <div className="error-msg" role="alert">{error}</div>
@@ -141,7 +141,7 @@ export function DeleteAccountModal({ onClose, onScheduled }: { onClose: () => vo
   };
   return (
     <Modal title="Delete your account" onClose={onClose}>
-      <p className="sub">This removes your profile and every logged session. You'll have <b style={{ color: "var(--text)" }}>5 days</b> to cancel before it becomes permanent.</p>
+      <p className="sub">This removes your profile and every logged session. You'll have <b>5 days</b> to cancel before it becomes permanent.</p>
       <label htmlFor="del-password">Confirm your password</label>
       <input id="del-password" type="password" placeholder="required" value={password} onChange={(e) => setPassword(e.target.value)} />
       <div className="error-msg" role="alert">{error}</div>

@@ -1,10 +1,11 @@
 import { type MouseEvent, useState } from "react";
-import type { Activity, User } from "../api/types";
+import type { Activity } from "../api/types";
 import type { IconName } from "../components/glyphs";
 import { Icon } from "../components/Icon";
+import { InView, SectionHead } from "../components/InView";
 import { type Filter, loadOf, type Scope, sessionTitle, type Sort, visibleActivities } from "../lib/activities";
 import { longDate } from "../lib/dates";
-import { formatPace, formatTime, initialOf } from "../lib/format";
+import { formatPace, formatTime } from "../lib/format";
 import { RPE_HINTS } from "../lib/rpe";
 import { CATEGORIES, meta } from "../lib/sports";
 
@@ -21,11 +22,10 @@ export interface ActivityActions {
   onMenu: (a: Activity, e: MouseEvent<HTMLButtonElement>) => void;
 }
 
-interface CardProps extends ActivityActions { activity: Activity; me: User; position: number }
+interface RowProps extends ActivityActions { activity: Activity }
 
-function ActivityCard({ activity: a, me, position, onEdit, onDelete, onMenu }: CardProps) {
+function ActivityRow({ activity: a, onEdit, onDelete, onMenu }: RowProps) {
   const sport = meta(a.activity_type);
-  const effortColour = a.rpe >= 8 ? "var(--danger)" : a.rpe >= 6 ? "var(--accent)" : "var(--accent2)";
   // Distance and pace only exist for distance sports; strength work and
   // matches show their category instead.
   const stats = [
@@ -33,35 +33,23 @@ function ActivityCard({ activity: a, me, position, onEdit, onDelete, onMenu }: C
       ? [["Distance", `${a.distance_km} km`], ["Pace", `${formatPace(a.duration_min / a.distance_km)} /km`]]
       : [["Category", CATEGORIES[sport.cat].label]]),
     ["Time", formatTime(a.duration_min)],
-    ["Load", String(Math.round(loadOf(a)))],
   ];
   return (
-    <article className="acard" aria-label={sessionTitle(a)} style={{ animationDelay: `${Math.min(position * 0.04, 0.4)}s` }}>
-      <div className="ac-head">
-        <div className="ac-av">{initialOf(me.name)}</div>
-        <div className="ac-who"><b>{me.name}</b><span>{longDate(a.date)} · Manual entry</span></div>
-        <button className="ac-menu-btn" aria-label="Session options" onClick={(e) => onMenu(a, e)}><Icon name="dots" /></button>
-      </div>
-      <div className="ac-body">
-        <div className="ac-sport"><Icon name={sport.icon} /></div>
-        <div style={{ minWidth: 0 }}>
-          <div className="ac-title">{sessionTitle(a)}</div>
-          {a.notes && <div className="ac-desc">{a.notes}</div>}
-        </div>
+    <article className="acard" aria-label={sessionTitle(a)}>
+      <div className="ac-date">{longDate(a.date)}</div>
+      <div className="ac-main">
+        <h3 className="ac-title">{sessionTitle(a)}</h3>
+        {a.notes && <p className="ac-desc">{a.notes}</p>}
+        <p className="ac-effort">Effort {a.rpe}/10: {RPE_HINTS[a.rpe]?.toLowerCase()}{a.avg_hr && <>. <Icon name="heart" /> {a.avg_hr} bpm</>}</p>
       </div>
       <div className="ac-stats">
         {stats.map(([label, value]) => <div key={label}><div className="sl">{label}</div><div className="sv">{value}</div></div>)}
       </div>
-      <div className="effort-strip">
-        <div className="effort-track"><div className="effort-fill" style={{ width: `${a.rpe * 10}%`, background: effortColour }} /></div>
-        <div className="effort-cap">
-          <span>Effort {a.rpe}/10{a.avg_hr && <> · <span className="hr-badge"><Icon name="heart" />{a.avg_hr} bpm</span></>}</span>
-          <span>{RPE_HINTS[a.rpe]}</span>
-        </div>
-      </div>
-      <div className="ac-foot">
-        <button className="ghost-icon" onClick={() => onEdit(a)}><Icon name="pencil" /> Edit</button>
-        <button className="ghost-icon del" onClick={() => onDelete(a)}><Icon name="trash" /> Delete</button>
+      <div className="ac-load"><div className="sv">{Math.round(loadOf(a))}</div><div className="sl">load</div></div>
+      <div className="ac-acts">
+        <button aria-label="Edit" title="Edit" onClick={() => onEdit(a)}><Icon name="pencil" /></button>
+        <button aria-label="Delete" title="Delete" onClick={() => onDelete(a)}><Icon name="trash" /></button>
+        <button aria-label="Session options" title="More" onClick={(e) => onMenu(a, e)}><Icon name="dots" /></button>
       </div>
     </article>
   );
@@ -72,12 +60,10 @@ interface FeedProps extends ActivityActions {
   // Every session on the server, of which `activities` may be only the newest.
   total: number;
   loaded: boolean;
-  me: User;
-  onLog: () => void;
   onLoadOlder: () => Promise<void>;
 }
 
-export function Feed({ activities, total, loaded, me, onLog, onLoadOlder, ...actions }: FeedProps) {
+export function Feed({ activities, total, loaded, onLoadOlder, ...actions }: FeedProps) {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [scope, setScope] = useState<Scope>("all");
@@ -85,16 +71,15 @@ export function Feed({ activities, total, loaded, me, onLog, onLoadOlder, ...act
   const shown = visibleActivities(activities, filter, scope, sort);
   return (
     <section className="sec" id="feed-top">
-      <div className="sec-head">
-        <h2>Activity feed</h2>
-        <span className="sub">{activities.length > 0 && `Showing ${shown.length} of ${Math.max(total, activities.length)} sessions`}</span>
-      </div>
+      <SectionHead title="Activity feed">
+        {activities.length > 0 && `Showing ${shown.length} of ${Math.max(total, activities.length)} sessions`}
+      </SectionHead>
 
       <div className="filter-bar">
         <div className="icon-tabs">
           {TABS.map((tab) => (
-            <button key={tab.filter} className={tab.filter === filter ? "on" : ""} title={tab.title} onClick={() => setFilter(tab.filter)}>
-              <Icon name={tab.icon} className="tab-ic" /><span className="lb">{tab.label}</span>
+            <button key={tab.filter} className={tab.filter === filter ? "on" : ""} aria-pressed={tab.filter === filter} title={tab.title} onClick={() => setFilter(tab.filter)}>
+              <Icon name={tab.icon} />{tab.label}
             </button>
           ))}
         </div>
@@ -111,22 +96,21 @@ export function Feed({ activities, total, loaded, me, onLog, onLoadOlder, ...act
             <option value="dist-desc">Longest</option>
             <option value="load-desc">Hardest</option>
           </select>
-          <button className="bar-btn" onClick={onLog}><Icon name="plus" className="sm" /> Log</button>
         </div>
       </div>
 
-      {/* A new key per view replays the cards' entrance when it changes. */}
-      <div className="feed" key={`${filter} ${scope} ${sort}`}>
-        {shown.map((a, i) => <ActivityCard key={a.id} activity={a} me={me} position={i} {...actions} />)}
+      {/* A new key per view posts the results again when it changes. */}
+      <InView className="feed" key={`${filter} ${scope} ${sort}`}>
+        {shown.map((a) => <ActivityRow key={a.id} activity={a} {...actions} />)}
         {loaded && !shown.length && (
           <div className="empty">
             {activities.length ? "No sessions match these filters."
-              : <>Nothing logged yet — hit <b>Log activity</b> (or press N) to add your first session.</>}
+              : <>Nothing logged yet. Choose <b>Log activity</b>, or press N, to add your first session.</>}
           </div>
         )}
-      </div>
+      </InView>
       {total > activities.length && (
-        <div style={{ textAlign: "center", marginTop: 18 }}>
+        <div className="more-row">
           <button className="btn-ghost" disabled={loadingOlder}
             onClick={() => { setLoadingOlder(true); void onLoadOlder().finally(() => setLoadingOlder(false)); }}>
             {loadingOlder ? "Loading…" : `Load older sessions (${total - activities.length} more)`}

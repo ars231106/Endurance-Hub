@@ -2,7 +2,6 @@ import { type FormEvent, type Ref, useEffect, useImperativeHandle, useRef, useSt
 import { ApiError, messageOf, storeTokens } from "../api/client";
 import { login, register } from "../api/endpoints";
 import type { Token } from "../api/types";
-import { Logo } from "../components/chrome";
 import { Icon } from "../components/Icon";
 import { initialOf } from "../lib/format";
 import { forgetEmail, rememberCredentials, rememberedEmail, savedCredentials } from "../lib/session";
@@ -131,13 +130,15 @@ export function Auth({ ref, hidden, resetToken, onShow, onBack, onSignedIn }: Pr
 
   const loggingIn = mode === "login";
   return (
-    <div id="auth-view" className={hidden ? "hidden" : ""} hidden={hidden}>
+    <main id="auth-view" className={hidden ? "band hidden" : "band"} hidden={hidden}>
       <div className="auth-card">
+        <div className="pins"><span className="bib-title">EnduranceHub</span></div>
+        <div className="auth-body">
         <button className="back-link" onClick={onBack}><Icon name="arrow-left" /> Back to home</button>
-        <Logo />
 
         {step.name === "credentials" && (
           <div>
+            <h1>{loggingIn ? "Log in" : "Create your account"}</h1>
             <div className="tabs">
               <button className={`tab ${loggingIn ? "active" : ""}`} onClick={() => switchMode("login")}>Log in</button>
               <button className={`tab ${loggingIn ? "" : "active"}`} onClick={() => switchMode("register")}>Register</button>
@@ -155,7 +156,7 @@ export function Auth({ ref, hidden, resetToken, onShow, onBack, onSignedIn }: Pr
               {!loggingIn && (
                 <div>
                   <label htmlFor="in-name">Name</label>
-                  <input id="in-name" name="name" autoComplete="name" placeholder="Aryan"
+                  <input id="in-name" name="name" autoComplete="name" placeholder="Your name"
                     value={name} onChange={(e) => setName(e.target.value)} />
                 </div>
               )}
@@ -194,7 +195,9 @@ export function Auth({ ref, hidden, resetToken, onShow, onBack, onSignedIn }: Pr
           <OtpStep email={step.email} sendOnOpen={step.sendOnOpen}
             onVerified={(tok) => finishAndRemember(tok, { email: step.email, password, name })} />
         )}
+        </div>
+        <div className="pins" />
       </div>
-    </div>
+    </main>
   );
 }

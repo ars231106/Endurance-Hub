@@ -96,16 +96,13 @@ Nothing here is interesting, all of it is the honest answer when someone
 asks what's missing.
 
 - [x] **Tested restore** — the backup workflow restores every dump into an
-      empty Postgres and runs the schema check on it. Rehearsed on made-up
-      data; it has not run on real data until the secrets below are set
+      empty Postgres and runs the schema check on it, real data included
 - [ ] **Staging environment** — described in `render.staging.yaml`, not
       created yet
-- [ ] **Branch protection** on `main` with required status checks; right
-      now the CI gate is convention, not enforcement. GitHub asks the owner
-      to confirm their identity first
+- [x] **Branch protection** on `main`: all seven CI checks must pass
 - [x] **Prometheus-format `/metrics`** with latency histograms per route
-- [ ] `DATABASE_URL` and `BACKUP_PASSPHRASE` as GitHub secrets, so the
-      backup workflow can run
+- [x] `DATABASE_URL` and `BACKUP_PASSPHRASE` as GitHub secrets; the
+      backup runs nightly
 
 ## 6. Frontend
 

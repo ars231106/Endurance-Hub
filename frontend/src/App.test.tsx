@@ -11,6 +11,8 @@ vi.mock("./dashboard/VolumeChart", () => ({ VolumeChart: ({ weekly }: { weekly: 
 
 const user = userEvent.setup();
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
+// The footer repeats these, so say which one is meant.
+const inBar = (name: string) => within(screen.getByRole("banner")).getByRole("button", { name });
 const dialog = () => within(screen.getByRole("dialog"));
 const start = (resetToken: string | null = null) => render(<App resetToken={resetToken} />);
 
@@ -43,7 +45,7 @@ describe("signing in", () => {
 
   async function logIn(password = "Str0ng!pass") {
     start();
-    await user.click(button("Log in"));
+    await user.click(inBar("Log in"));
     await user.type(screen.getByLabelText("Email"), "sam@example.com");
     await user.type(screen.getByLabelText("Password"), password);
     await user.click(within(screen.getByRole("form")).getByRole("button", { name: "Log in" }));
@@ -95,7 +97,7 @@ describe("signing in", () => {
     localStorage.setItem("refresh", "refresh-1");
     await openSignedIn();
     await user.click(button("Account menu"));
-    await user.click(button("Log out"));
+    await user.click(inBar("Log out"));
     expect(button("Get started")).toBeTruthy();
     expect(api.to("POST /logout")[0]!.body).toEqual({ refresh_token: "refresh-1" });
     expect(localStorage.getItem("token")).toBeNull();
@@ -123,7 +125,7 @@ describe("resetting a password", () => {
   test("asking for a link carries over the typed email", async () => {
     const api = fakeApi({ "POST /forgot-password": () => ({ status: 202, body: { message: "On its way." } }) });
     start();
-    await user.click(button("Log in"));
+    await user.click(inBar("Log in"));
     await user.type(screen.getByLabelText("Email"), "sam@example.com");
     await user.click(button("Reset it"));
     await user.click(button("Send reset link"));
@@ -318,7 +320,7 @@ describe("the dashboard", () => {
     }, activities);
     await openSignedIn();
     await user.click(button("Cancel deletion"));
-    await screen.findByText("Deletion cancelled — welcome back");
+    await screen.findByText("Deletion cancelled. Welcome back");
     expect(screen.queryByText(/permanently deleted on/)).toBeNull();
   });
 

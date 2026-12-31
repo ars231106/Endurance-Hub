@@ -1,85 +1,60 @@
-import type { IconName } from "../components/glyphs";
-
-type Chip = [icon: IconName, text: string, strong: string];
-export const FEATURE_CHIPS: Chip[] = [
-  ["run", "Weekly mileage", "auto-computed"],
-  ["flame", "Training load", "session-RPE"],
-  ["trophy", "Personal records", "tracked live"],
-  ["bolt", "Streaks", "day by day"],
-  ["trend", "Pace trends", "min/km"],
-  ["lock", "JWT auth", "bcrypt hashed"],
-  ["mail", "Email OTP", "verified accounts"],
-  ["bike", "Runs, rides & swims", "one log"],
-];
-export const STACK_CHIPS: Chip[] = [
-  ["bolt", "FastAPI", "backend"],
-  ["clipboard", "PostgreSQL", "storage"],
-  ["link", "SQLAlchemy", "ORM"],
-  ["check", "Pydantic", "validation"],
-  ["ticket", "JWT", "sessions"],
-  ["shield", "Bcrypt", "+ salt"],
-  ["chart", "Chart.js", "visuals"],
-  ["trash", "Soft delete", "5-day grace"],
+export const WEEKS = [
+  { from: "24 Aug", load: 1180 },
+  { from: "31 Aug", load: 1290 },
+  { from: "7 Sept", load: 1390 },
+  { from: "14 Sept", load: 1620 },
 ];
 
-type Pill = [icon: IconName, text: string];
-export const TOP_PILLS: Pill[] = [
-  ["flame", "Session-RPE training load"],
-  ["gauge", "Acute:chronic load ratio"],
-  ["trend", "Threshold-pace estimates"],
-  ["heart", "Heart-rate effort scores"],
-  ["chart", "8-week volume trends"],
-];
-export const BOTTOM_PILLS: Pill[] = [
-  ["target", "Per-sport weekly goals"],
-  ["trophy", "Automatic personal records"],
-  ["run", "28 sports, one log"],
-  ["link", "Daily streak tracking"],
-  ["lock", "Verified accounts"],
+export const DAYS = [
+  { day: "Tue", what: "Track intervals", km: "9.2 km", load: 384 },
+  { day: "Wed", what: "Easy run", km: "7.0 km", load: 126 },
+  { day: "Thu", what: "Pool swim", km: "2.0 km", load: 225 },
+  { day: "Sat", what: "Long run", km: "21.2 km", load: 708 },
+  { day: "Sun", what: "Recovery ride", km: "24.0 km", load: 177 },
 ];
 
-interface MetricTab { label: string; cards: { icon: IconName; title: string; text: string }[] }
-export const METRIC_TABS: MetricTab[] = [
-  { label: "Volume", cards: [
-    { icon: "ruler", title: "Total distance", text: "Every kilometre across every sport, summed and rounded — the headline number on your dashboard." },
-    { icon: "calendar", title: "Weekly mileage", text: "Distance bucketed into Monday-anchored weeks, so your training week matches your calendar week." },
-    { icon: "clock", title: "Total duration", text: "Time on feet (or bike, or in water) — often the more honest measure of a training block than distance." },
-  ] },
-  { label: "Intensity", cards: [
-    { icon: "flame", title: "Training load", text: "Duration × RPE per session, summed weekly. The session-RPE method used across sports science." },
-    { icon: "bolt", title: "Average pace", text: "Minutes per kilometre across your history, and per session in the activity feed." },
-    { icon: "gauge", title: "Average effort", text: "Mean RPE across all sessions — a quick read on whether you're training too hard, too often." },
-  ] },
-  { label: "Consistency", cards: [
-    { icon: "link", title: "Current streak", text: "Consecutive days with at least one logged session, with grace until end of day." },
-    { icon: "medal", title: "Longest streak", text: "Your all-time best run of consecutive training days, calculated across your full history." },
-    { icon: "trophy", title: "Personal records", text: "Longest distance, longest duration and best pace, each stamped with the date you set it." },
-  ] },
-  { label: "Account", cards: [
-    { icon: "lock", title: "Verified accounts", text: "Six-digit email codes with a ten-minute expiry, attempt limits and a resend cooldown." },
-    { icon: "ticket", title: "Token-based sessions", text: "Signed JWTs prove who you are on every request — your password travels exactly once." },
-    { icon: "trash", title: "Deletion with a grace period", text: "Delete your account and everything in it, with five days to change your mind." },
-  ] },
-];
-
-export const STEPS = [
-  ["Create your account", "Register with your email and confirm the six-digit code we send. Your password is bcrypt-hashed before it ever touches the database."],
-  ["Log a session", "Type, distance, duration and how hard it felt. Add a note if you want to remember why the legs were heavy."],
-  ["Watch the numbers build", "Load, pace, records and streaks recompute on every save — no refresh button, no waiting for a nightly job."],
-  ["Train on the evidence", "Use the weekly chart to plan the next block: push when load is flat, back off when it spikes three weeks running."],
+export const QUESTIONS = [
+  ["How hard was this week, really?",
+    "Every session's minutes are multiplied by how hard it felt, from 1 to 10, and added up. Two easy hours and one brutal interval session can cost you the same, and only one of them shows up in your mileage.",
+    "Weeks run Monday to Sunday, with distance and load on one chart."],
+  ["Am I actually getting faster?",
+    "Pace is worked out for every session. When a run beats your longest distance, longest time or best pace, the record changes on its own, with the date you set it.",
+    "Efforts under 1 km don't count towards best pace, so a sprint can't fake a record."],
+  ["Am I showing up?",
+    "Consistency beats intensity over a season. Your streak counts the days in a row you trained and remembers your best ever.",
+    "Today only counts against you once it is over."],
 ] as const;
 
-export const PERSONAS = [
-  ["First 5K", "The new runner", "You're three weeks in and everything feels hard. The streak counter is your accountability, and the pace trend proves you're improving long before it feels that way."],
-  ["Marathon block", "The race builder", "You're 14 weeks out and juggling volume against fatigue. Weekly load tells you whether that \"easy\" week was actually easy, and records confirm the long runs are paying off."],
-  ["Multi-sport", "The cyclist & swimmer", "Your training doesn't fit a running app. Log rides and swims alongside runs, and let RPE-based load compare sessions that kilometres never could."],
+export const MEASURES = [
+  { label: "Volume", items: [
+    ["Total distance", "Every kilometre, across every sport."],
+    ["Weekly distance", "Grouped into weeks that start on Monday."],
+    ["Total time", "Often a more honest measure than distance."],
+  ] },
+  { label: "Intensity", items: [
+    ["Training load", "Minutes times effort, added up for the week."],
+    ["Load ratio", "This week against your last four."],
+    ["Heart rate", "Optional. Suggests an effort score for you."],
+  ] },
+  { label: "Progress", items: [
+    ["Personal records", "Longest distance, longest time, best pace."],
+    ["Race predictions", "From your best running of the last 90 days."],
+    ["Streaks", "Days in a row, and your longest ever."],
+  ] },
+] as const;
+
+export const STEPS = [
+  ["Create your account", "Sign up with your email and type in the six-digit code we send you."],
+  ["Log a session", "Sport, distance, time and how hard it felt. Or import a GPX or FIT file from your watch."],
+  ["Watch the numbers build", "Load, pace, records and streaks are worked out again every time you save."],
+  ["Train on the evidence", "Push when your load is flat. Back off when it climbs too fast."],
 ] as const;
 
 export const FAQS = [
-  ["Is EnduranceHub free?", "Yes — it's a personal project, not a business. There's no subscription, no ads and no upsell. You run it yourself, so the only cost is where you choose to host it."],
-  ["What is RPE, and why does it matter?", "RPE is Rate of Perceived Exertion, a 1–10 scale of how hard a session felt. Multiplied by duration it gives training load, which captures stress that distance alone misses — a short brutal interval session can cost more than a long easy jog."],
-  ["Do I need a GPS watch?", "No. You log sessions manually, which takes about ten seconds. GPX and FIT file uploads are on the roadmap for importing watch data automatically."],
-  ["Can I track cycling and swimming too?", "Yes. Runs, rides, swims and a catch-all 'other' type all live in the same log, and every metric works across all of them."],
-  ["Where is my data stored?", "In your own PostgreSQL database. Nothing is sent anywhere else — no third-party analytics, no data sharing, no exceptions."],
-  ["What happens if I delete my account?", "It's scheduled for deletion and you get a five-day window to cancel. After that, your profile, activities and verification codes are permanently removed."],
+  ["Is EnduranceHub free?", "Yes. It's a personal project, with no subscription and no ads."],
+  ["What is RPE, and why does it matter?", "RPE is Rate of Perceived Exertion: how hard a session felt, from 1 to 10. Multiplied by the minutes it gives training load, which catches the strain that distance misses. A short, brutal interval session can cost more than a long easy jog."],
+  ["Do I need a GPS watch?", "No. You can log a session by hand in a few seconds. If you do have a watch, you can import its GPX or FIT files."],
+  ["Which sports can I log?", "28 of them, from running, cycling and swimming to strength work, team sports and yoga. Load works the same way for all of them, so you can compare a football match with a long ride."],
+  ["Where is my data stored?", "In EnduranceHub's own database. There are no ads or tracking scripts, and your training is never sold."],
+  ["What happens if I delete my account?", "It's scheduled for deletion, and you have five days to change your mind. After that, your profile and every session are permanently removed."],
 ] as const;

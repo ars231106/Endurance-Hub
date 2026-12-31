@@ -19,9 +19,9 @@ function provenance(sport: string, thresholds: Thresholds): string {
     case "personal":
       return from ? ` · from your ${from.distance_km} km on ${shortDate(from.date)}` : " · from your training";
     case "estimated":
-      return from ? ` · estimated from your ${from.distance_km} km — log a longer one to sharpen it` : " · estimated";
+      return from ? ` · estimated from your ${from.distance_km} km, log a longer one to sharpen it` : " · estimated";
     case "default":
-      return " · typical value — not personalised yet";
+      return " · typical value, not personalised yet";
     default:
       return "";
   }
