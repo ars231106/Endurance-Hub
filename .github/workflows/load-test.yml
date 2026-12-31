@@ -89,7 +89,7 @@ jobs:
             curl -fs localhost:8000/ready | grep -q '"cache":"ok"'
             DATABASE_URL="$PG/$1" LOADTEST_USERS=$2 locust -f loadtest/locustfile.py --headless \
               --reset-stats --only-summary --csv "out-$1-$3-$4" --host http://localhost:8000 \
-              -u "$4" -r "$4" -t 40s || true
+              -u "$4" -r "$(($4 / 10))" -t 45s || true
             kill $server; wait $server || true
             python - "$1" "$2" "$3" "$4" >> "$GITHUB_STEP_SUMMARY" <<'PY'
           import csv, sys
@@ -101,10 +101,16 @@ jobs:
                 f"| {float(r['Requests/s']):.1f} | {r['Failure Count']} of {r['Request Count']} |")
           PY
           }
+          # People arrive over ten seconds and only what follows is counted.
+          # Counting first visits, which no cache can answer, hid its effect.
           run eh_load_small 200 0 20
           run eh_load_large "$USERS" 0 20
           run eh_load_large "$USERS" 60 20
-          run eh_load_large "$USERS" 0 60
-          run eh_load_large "$USERS" 60 60
+          # More than two workers can serve, so this shows the most they can
+          # do. Twice in turn, because one run of each could be luck.
+          for _ in 1 2; do
+            run eh_load_large "$USERS" 0 200
+            run eh_load_large "$USERS" 60 200
+          done
           { echo; DATABASE_URL="$PG/eh_load_large" python -m loadtest.imports --files 100; } >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_STEP_SUMMARY"
