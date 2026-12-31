@@ -1,7 +1,7 @@
 # Single image serving both the API and the frontend.
 
 # Node exists only in this stage, so neither it nor node_modules ships.
-FROM node:24.24.0-slim AS frontend
+FROM node:26.15.1-slim AS frontend
 WORKDIR /frontend
 # Dependencies first, for the same layer caching as below. `npm ci` installs
 # exactly the lockfile and fails if package.json disagrees with it.
