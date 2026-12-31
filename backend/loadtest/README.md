@@ -2,11 +2,17 @@
 
 Opens the dashboard as many users at once and reports how long it takes.
 Compare the `whole dashboard` row before and after a change: it is the time
-until the slowest of the page's seven parallel requests is back.
+until the slowest of the page's eight parallel requests is back.
 
 Local only. Both scripts refuse a remote host, because production is one
 small instance with real users on it. The numbers are for comparing two
 versions on the same machine; they do not predict Render's speed.
+
+## In CI
+
+The **Load test** workflow does all of this on a GitHub machine: Actions →
+Load test → Run workflow. It fills a database with 5,000 athletes and prints
+a table with the cache off and on. It also runs when this folder changes.
 
 ## Setup
 

@@ -15,7 +15,7 @@
 | **Repository** | https://github.com/ars231106/Endurance-Hub (public) |
 | **Live demo** | https://endurancehub-dyq3.onrender.com |
 | **Built** | July 2026, solo project |
-| **Scale** | 44 files, ~5,000 lines, 22 API endpoints, 28 sport types, 3 database tables, ~40 tests |
+| **Scale** | 32 API endpoints, 28 sport types, 6 database tables, 294 backend and 53 frontend tests |
 
 ---
 
@@ -61,11 +61,14 @@ Endurance-Hub/
 └── backend/
     ├── app/
     │   ├── main.py            app assembly, CORS, static mount, error handler
-    │   ├── constants.py       threshold-estimate tuning
-    │   ├── domain/            sports.py (28-sport registry), metrics.py, rpe.py; no framework imports
+    │   ├── domain/            the rules: sports, metrics, pacing, rpe, streaks, account, events;
+    │   │                      no framework imports
+    │   ├── repositories/      every query on activities and import jobs
+    │   ├── unit_of_work.py    commit once, then announce what changed
+    │   ├── importers/         gpx.py, fit.py
     │   ├── dependencies.py    get_current_user (OAuth2 bearer → User)
     │   ├── env_loader.py      reads .env without external deps
-    │   ├── api/               auth.py, activities.py, analytics.py
+    │   ├── api/               auth.py, activities.py, imports.py, analytics.py
     │   ├── models/            base.py, user.py, activity.py, otp.py
     │   ├── schemas/           user_schemas.py, activity_schemas.py
     │   ├── services/          security.py, auth_services.py, otp_service.py,
@@ -204,7 +207,7 @@ Independent target per sport — kilometres for distance sports, **hours + minut
 
 ## 10. Not built (honest scope)
 
-Google/Meta/Apple OAuth (Apple requires a paid developer account), GPX/FIT file upload, Alembic versioned migrations, rate limiting beyond the OTP cooldown, JWT revocation/refresh tokens, restricted CORS origins.
+Google/Meta/Apple OAuth (Apple requires a paid developer account) and Strava import (needs a registered Strava API application).
 
 ---
 
