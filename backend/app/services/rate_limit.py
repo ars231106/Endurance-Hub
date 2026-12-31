@@ -18,6 +18,7 @@ from typing import Dict, Optional, Tuple
 
 from fastapi import HTTPException, Request, status
 
+from app.config import settings
 from app.services import cache
 
 log = logging.getLogger(__name__)
@@ -70,15 +71,17 @@ def _local_incr(key: str, window: int) -> int:
 
 
 def client_ip(request: Request) -> str:
-    """The caller's address, honouring the proxy header Render sets.
+    """The caller's address, as seen by the proxy in front of this app.
 
-    X-Forwarded-For is a comma-separated chain; the first entry is the
-    original client. It is spoofable in general, which is why it is only
-    trusted here because a known proxy sits in front of this app.
+    Not X-Forwarded-For: the proxy appends to whatever the caller sent, so
+    its first entry is the caller's to choose, and a new one per attempt got
+    past every per-IP limit. Cloudflare, in front of Render, overwrites this
+    header instead. Anywhere else nothing does, so it is not trusted there.
     """
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    if settings.behind_render:
+        address = request.headers.get("cf-connecting-ip", "").strip()
+        if address:
+            return address
     return request.client.host if request.client else "unknown"
 
 
