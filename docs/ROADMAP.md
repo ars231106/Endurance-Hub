@@ -67,7 +67,7 @@ One commit per pattern, so each is reviewable and explicable on its own.
       records, goals, streaks, cache invalidation
 - [ ] **Account lifecycle as a State machine** — Unverified → Active →
       PendingDeletion → Purged
-- [ ] **`Notifier` strategy** (SMTP, HTTPS API, console) and an
+- [x] **`Notifier` strategy** (SMTP, HTTPS API, console) and an
       **`OtpPolicy`** object for expiry, attempts, cooldown
 - [x] **`TokenService` / `PasswordHasher` interfaces** — each library now
       sits behind one class, so the swap in §1 is unblocked

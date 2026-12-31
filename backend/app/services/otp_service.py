@@ -1,16 +1,25 @@
 import secrets
+from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
 from app.clock import as_aware, utc_in, utcnow
 from app.models.otp import EmailOTP
 
-OTP_LIFETIME_MINUTES = 10
-MAX_ATTEMPTS = 5
-RESEND_COOLDOWN_SECONDS = 60
+
+@dataclass(frozen=True)
+class OtpPolicy:
+    """The rules for a code, in one place so the email can't contradict them."""
+
+    lifetime_minutes: int = 10
+    max_attempts: int = 5
+    resend_cooldown_seconds: int = 60
 
 
-def issue_otp(db: Session, email: str) -> str:
+OTP_POLICY = OtpPolicy()
+
+
+def issue_otp(db: Session, email: str, policy: OtpPolicy = OTP_POLICY) -> str:
     # One active code per email: delete old ones so a resend invalidates
     # any previous (possibly intercepted) code.
     db.query(EmailOTP).filter(EmailOTP.email == email).delete()
@@ -20,21 +29,23 @@ def issue_otp(db: Session, email: str) -> str:
     db.add(EmailOTP(
         email=email,
         code=code,
-        expires_at=utc_in(minutes=OTP_LIFETIME_MINUTES),
+        expires_at=utc_in(minutes=policy.lifetime_minutes),
     ))
     db.commit()
     return code
 
 
-def seconds_until_resend_allowed(db: Session, email: str) -> int:
+def seconds_until_resend_allowed(
+    db: Session, email: str, policy: OtpPolicy = OTP_POLICY
+) -> int:
     otp = db.query(EmailOTP).filter(EmailOTP.email == email).first()
     if otp is None or otp.created_at is None:
         return 0
     elapsed = (utcnow() - as_aware(otp.created_at)).total_seconds()
-    return max(0, int(RESEND_COOLDOWN_SECONDS - elapsed))
+    return max(0, int(policy.resend_cooldown_seconds - elapsed))
 
 
-def check_otp(db: Session, email: str, code: str) -> str:
+def check_otp(db: Session, email: str, code: str, policy: OtpPolicy = OTP_POLICY) -> str:
     """Returns 'ok', 'expired', 'locked', or 'wrong'."""
     otp = db.query(EmailOTP).filter(EmailOTP.email == email).first()
     if otp is None or utcnow() > as_aware(otp.expires_at):
@@ -47,7 +58,7 @@ def check_otp(db: Session, email: str, code: str) -> str:
     # the same count and all get past the limit.
     claimed = (
         db.query(EmailOTP)
-        .filter(EmailOTP.id == otp_id, EmailOTP.attempts < MAX_ATTEMPTS)
+        .filter(EmailOTP.id == otp_id, EmailOTP.attempts < policy.max_attempts)
         .update({EmailOTP.attempts: EmailOTP.attempts + 1}, synchronize_session=False)
     )
     db.commit()
