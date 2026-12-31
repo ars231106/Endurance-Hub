@@ -96,9 +96,16 @@ migration that dropped or renamed anything needs
 ## 5. Restoring the database
 
 Backups: GitHub → Actions → **Database backup** → newest run → `db-backup`
-artifact. Daily, 30-day retention, custom-format `.dump`.
+artifact. Daily, 30-day retention, custom-format `.dump`, encrypted with
+gpg because anyone signed in to GitHub can download a public repository's
+artifacts. The passphrase is the `BACKUP_PASSPHRASE` secret. GitHub never
+shows a secret again, so **keep a copy in a password manager**: without it
+the backups are unreadable.
 
 ```bash
+# 0. Decrypt; prompts for the passphrase.
+gpg --output endurancehub-<stamp>.dump --decrypt endurancehub-<stamp>.dump.gpg
+
 # 1. Restore into a NEW Neon branch first. Never straight over production.
 pg_restore --no-owner --no-privileges -d "<new-branch-url>" endurancehub-<stamp>.dump
 

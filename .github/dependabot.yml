@@ -29,6 +29,11 @@ updates:
     groups:
       patch-and-minor:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint caps the TypeScript version it accepts, so a new
+      # major cannot install and fails the whole run. Drop this once it can.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
