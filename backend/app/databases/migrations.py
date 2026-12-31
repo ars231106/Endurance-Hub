@@ -46,17 +46,10 @@ def _config():
 
 
 def run_migrations() -> bool:
-    """Upgrades the database to head. True if Alembic handled it."""
-    if not ALEMBIC_INI.exists():
-        return False
-
+    """Upgrades the database to head. False if that failed."""
     try:
         from alembic import command
-    except ImportError:
-        log.info("alembic not installed; falling back to create_all")
-        return False
 
-    try:
         inspector = inspect(engine)
         tables = set(inspector.get_table_names())
 
@@ -74,7 +67,6 @@ def run_migrations() -> bool:
     except Exception as exc:  # noqa: BLE001
         # A failed migration must be loud, but it should not stop the app
         # from starting with a schema that may already be correct - the
-        # fallback path re-checks and the readiness probe will catch a
-        # genuinely broken database.
-        log.error("migration failed, falling back: %s", exc)
+        # readiness probe will catch a genuinely broken database.
+        log.error("migration failed: %s", exc)
         return False

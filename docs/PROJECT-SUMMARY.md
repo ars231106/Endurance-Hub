@@ -69,12 +69,12 @@ Endurance-Hub/
     │   ├── schemas/           user_schemas.py, activity_schemas.py
     │   ├── services/          security.py, auth_services.py, otp_service.py,
     │   │                      email_service.py, account_service.py
-    │   └── databases/         database.py, schema_sync.py
+    │   └── databases/         database.py, migrations.py
     ├── conftest.py, tests/    test_auth.py, test_activities.py, test_analytics.py
     ├── pyproject.toml         pytest + ruff config
     ├── requirements.txt, requirements-dev.txt
     ├── smoke_test.py          live-server end-to-end script
-    └── migrate_*.py           standalone migration scripts (superseded by schema_sync)
+    └── migrate_*.py           standalone migration scripts (superseded by Alembic)
 ```
 
 ---
@@ -189,7 +189,7 @@ Independent target per sport — kilometres for distance sports, **hours + minut
 ## 9. Problems diagnosed and solved
 
 1. **SMTP silently fails in production** — Gmail SMTP worked locally, failed on Render with `[Errno 101] Network is unreachable`; cloud hosts block outbound SMTP as anti-spam. Migrated to an HTTPS email API (Brevo), with auto-detected transport (Resend → Brevo → SMTP → log) and non-raising delivery, since the account row commits before the email sends.
-2. **`create_all()` never adds columns** — only creates missing tables, so every new field crashed with "column does not exist" until a script was run by hand. Wrote `schema_sync.py` applying idempotent additive migrations at startup (`ADD COLUMN IF NOT EXISTS`, `DROP NOT NULL`), each in its own transaction, skipped on non-Postgres.
+2. **`create_all()` never adds columns** — only creates missing tables, so every new field crashed with "column does not exist" until a script was run by hand. Wrote `schema_sync.py` applying idempotent additive migrations at startup (`ADD COLUMN IF NOT EXISTS`, `DROP NOT NULL`), each in its own transaction, skipped on non-Postgres. Since replaced by Alembic.
 3. **500s surfacing as "Failed to fetch"** — unhandled exceptions escaped past the CORS middleware, so error responses had no CORS headers and the browser refused to read them. Added a global exception handler returning proper JSON.
 4. **Password manager never prompted** — the Credential Management API needs a secure context and `file://` isn't one. Made FastAPI serve the frontend so the app has a real `http://localhost` origin (which also removed CORS entirely and made OAuth possible).
 5. **Chart growing infinitely** — `maintainAspectRatio: false` inside a height-less container created a resize feedback loop. Fixed with a fixed-height wrapper.

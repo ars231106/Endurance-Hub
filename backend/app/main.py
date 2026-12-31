@@ -22,7 +22,7 @@ from app.api.activities import router as activities_router  # noqa: E402
 from app.api.analytics import router as analytics_router  # noqa: E402
 from app.api.auth import router as auth_router  # noqa: E402
 from app.config import settings  # noqa: E402
-from app.databases.database import SessionLocal, engine  # noqa: E402
+from app.databases.database import SessionLocal  # noqa: E402
 from app.errors import problem, problem_http_exception_handler  # noqa: E402
 from app.middleware import RequestSizeLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
 from app.models.activity import Activity  # noqa: F401,E402 - registers the table
@@ -45,18 +45,12 @@ log = logging.getLogger(__name__)
 def _prepare_database() -> None:
     """Brings the schema up to date, then does the startup housekeeping.
 
-    Alembic owns the schema when it is available. create_all plus
-    schema_sync remain as a fallback so a fresh database still works if
-    migrations have not been wired up in a given environment - both are
-    idempotent, so running them after Alembic is harmless.
+    Alembic alone owns the schema. There used to be a create_all fallback,
+    which built tables behind Alembic's back and blocked later migrations.
     """
     from app.databases.migrations import run_migrations
 
-    if not run_migrations():
-        Base.metadata.create_all(bind=engine)
-        from app.databases.schema_sync import sync_schema
-
-        sync_schema(engine)
+    run_migrations()
 
     db = SessionLocal()
     try:

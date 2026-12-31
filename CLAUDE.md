@@ -61,8 +61,7 @@ model, or `alembic check` reads it as one to drop and CI fails.
   `app/databases/database.py`. CI's plain Postgres accepts it, so CI cannot
   catch this; only a real pooled deploy will.
 - **`create_all()` never adds columns.** Alembic owns the schema.
-  `schema_sync.py` survives only as a fallback.
-- **The fallback can block migrations.** It once created `password_resets`
+- **Never create tables outside Alembic.** A since-removed startup fallback created `password_resets`
   while the version stayed at `0001`, so `0002` failed on every boot,
   unlogged, until code needing `0003` took logins down. CI
   migrates an empty database and cannot catch this; `test_migrations.py`
