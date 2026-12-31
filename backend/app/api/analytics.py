@@ -59,8 +59,13 @@ def _cached(user: User, name: str, compute: Callable[[], Any], **params) -> Any:
     if settings.analytics_cache_seconds <= 0:
         return compute()
 
+    # Read before computing: if a write lands meanwhile, the answer is stored
+    # under a name nobody will ask for again.
+    generation = cache.generation(f"analytics:{user.id}")
+    if generation is None:
+        return compute()
     suffix = ":".join(f"{k}={v}" for k, v in sorted(params.items()))
-    key = f"analytics:{user.id}:{name}" + (f":{suffix}" if suffix else "")
+    key = f"analytics:{user.id}:{generation}:{name}" + (f":{suffix}" if suffix else "")
 
     hit = cache.cache_get(key)
     if hit is not None:
@@ -73,7 +78,7 @@ def _cached(user: User, name: str, compute: Callable[[], Any], **params) -> Any:
 
 def invalidate_user_cache(user_id: int) -> None:
     """Called after any write to a user's activities."""
-    cache.cache_delete_prefix(f"analytics:{user_id}:")
+    cache.new_generation(f"analytics:{user_id}")
 
 
 def _base(db: Session, user: User):

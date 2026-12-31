@@ -95,6 +95,7 @@ def test_cached_answers_are_kept_apart_by_day(client, verified_user, monkeypatch
     h = verified_user["headers"]
     _log(client, h, date="2026-03-09")
     store = {}
+    monkeypatch.setattr(cache, "generation", lambda group: "g")
     monkeypatch.setattr(cache, "cache_get", store.get)
     monkeypatch.setattr(cache, "cache_set", lambda k, v, ttl: store.__setitem__(k, v))
     monkeypatch.setattr(
