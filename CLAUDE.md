@@ -1,7 +1,7 @@
 # EnduranceHub — working notes
 
 Endurance training analytics. FastAPI + PostgreSQL (Neon) + Redis (Upstash),
-vanilla-JS frontend served by the same app, Docker on Render.
+React + TypeScript frontend (Vite) served by the same app, Docker on Render.
 
 **Live:** https://endurancehub-dyq3.onrender.com
 **Read first:** `docs/ARCHITECTURE.md` (design and trade-offs),
@@ -19,6 +19,14 @@ alembic check                  # models and migrations agree
 
 # Against real Postgres + Redis, as CI does:
 TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/eh_test pytest -q
+```
+
+```bash
+cd frontend                    # Node version is in .nvmrc
+npm ci
+npm run build                  # writes dist/, which FastAPI serves
+npm run dev                    # or: live reload on :5173, proxying the API to :8000
+npm run typecheck && npm run lint && npm test
 ```
 
 `run-tests.bat` in the repo root does all of the above and writes
@@ -74,6 +82,10 @@ model, or `alembic check` reads it as one to drop and CI fails.
   `.git/index.lock` and `unable to unlink` errors. Moving it out of OneDrive
   would end this; GitHub is already the backup.
 
+- **The CSP blocks inline scripts and styles silently.** No `<script>` body,
+  `onclick=` or `style=` in any HTML file, including `public/learn.html`;
+  the page just stops working. `src/test/csp.test.ts` guards this.
+
 ## Testing
 
 `conftest.py` configures the environment *before* importing the app, because
@@ -88,13 +100,6 @@ twice.
 
 ## Known gaps, deliberately
 
-- Frontend is one 168 KB vanilla-JS file with no build step and no real
-  tests. Planned rewrite in React + TypeScript; do it as its own branch and
-  session, and update the CI frontend job, which regex-parses the inline
-  script.
-- CSP includes `unsafe-inline` because of that inline script. Output is
-  escaped everywhere, so this is defence-in-depth only. The fix is the
-  rewrite above.
 - No point-in-time recovery — nightly `pg_dump` to a GitHub artifact is the
   backup. No staging environment.
 - `/thresholds` still materialises rows in Python; the query is bounded to

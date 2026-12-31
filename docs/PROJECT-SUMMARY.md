@@ -23,7 +23,7 @@
 
 **Backend:** Python 3.11, FastAPI, SQLAlchemy 2 (ORM), Pydantic v2 (validation), PostgreSQL 18, PyJWT (JWT), bcrypt (hashing), uvicorn (ASGI server)
 
-**Frontend:** Vanilla JavaScript (no framework), Chart.js, custom inline SVG icon sprite, CSS custom properties for theming — single `index.html`, served by FastAPI itself
+**Frontend:** React, TypeScript (strict), Vite, Chart.js, custom inline SVG icons, CSS custom properties for theming — built to static files and served by FastAPI itself
 
 **Infrastructure:** Docker (single image, API + frontend), Render (web service + managed PostgreSQL), GitHub Actions (CI/CD), Brevo (transactional email over HTTPS API)
 
@@ -36,7 +36,7 @@
 Layered, with one responsibility per layer:
 
 ```
-Client (frontend/index.html, served by FastAPI)
+Client (frontend/, React, served by FastAPI)
    ↓  HTTP + JWT in Authorization header
 Routers        app/api/          endpoints only
    ↓
@@ -57,7 +57,7 @@ Endurance-Hub/
 ├── Dockerfile, .dockerignore, render.yaml, .gitignore, README.md
 ├── .github/workflows/ci.yml
 ├── docs/           WALKTHROUGH.md (interview Q&A), DEPLOYMENT.md, PROJECT-SUMMARY.md
-├── frontend/index.html        entire SPA: landing page + dashboard
+├── frontend/src/              React SPA: landing/, auth/, dashboard/, api/, lib/
 └── backend/
     ├── app/
     │   ├── main.py            app assembly, CORS, static mount, error handler
@@ -180,8 +180,8 @@ Independent target per sport — kilometres for distance sports, **hours + minut
 1. Ruff lint
 2. pytest on SQLite (fast feedback)
 3. pytest on PostgreSQL 16 service container (catches dialect-specific bugs)
-4. Frontend checks — script syntax via `node --check`, every icon reference resolves, no duplicate element IDs, no inline handler without a function
-5. Docker build, container start, poll `/health` until it answers
+4. Frontend checks — type check, ESLint, Vitest suite, production build
+5. Docker build, container start, poll `/health` until it answers, fetch the page and its script
 
 **Deployment:** Docker image (dependency layer cached separately), `render.yaml` blueprint provisioning web service + PostgreSQL together, `SECRET_KEY` auto-generated, `DATABASE_URL` wired automatically, health-check gate before traffic switches, auto-deploy on push to `main`.
 

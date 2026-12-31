@@ -38,8 +38,8 @@ CRUD locked to the owner: every query filters `Activity.user_id == current_user.
 ### `app/api/analytics.py`
 Computes summary stats, per-week buckets (Monday-anchored), personal records and streaks in Python over the user's activities. Training load = `duration × RPE` summed per week (session-RPE method).
 
-### `frontend/index.html`
-Single-page vanilla JS app. Stores the JWT in localStorage, attaches it to every request via a small `fetch` wrapper, auto-logs-out on 401, and renders stats + a Chart.js chart from the analytics endpoints.
+### `frontend/src/`
+React + TypeScript single-page app, built by Vite. `api/client.ts` attaches the JWT from localStorage to every request, renews it once on a 401 and logs out if that fails; `dashboard/` renders stats + a Chart.js chart from the analytics endpoints.
 
 ## Likely interview questions — with answers
 
@@ -77,7 +77,7 @@ Registration creates the account unverified and emails a 6-digit code (generated
 Nowhere I control. The checkbox saves only the email address in localStorage; the password is handed to the browser via the Credential Management API (`navigator.credentials.store`), backed by a real `<form>` with `autocomplete="username"` / `"current-password"`. The browser shows its own "Save password?" prompt and keeps the password in the OS keychain. On a return visit, `navigator.credentials.get` with `mediation: "optional"` can sign the user straight back in without typing. Storing a plaintext password in localStorage would mean any XSS on the page could read it — the convenience isn't worth that.
 
 **Why does FastAPI serve the frontend instead of just opening the HTML file?**
-The Credential Management API requires a secure context and `file://` isn't one, so the save-password prompt never appears. Serving `index.html` from FastAPI gives the app a real `http://localhost` origin, which browsers treat as secure. It also makes frontend and API same-origin, so CORS preflights disappear, and it's a prerequisite for OAuth — every provider rejects `file://` redirect URIs.
+The Credential Management API requires a secure context and `file://` isn't one, so the save-password prompt never appears. Serving the built app from FastAPI gives the app a real `http://localhost` origin, which browsers treat as secure. It also makes frontend and API same-origin, so CORS preflights disappear, and it's a prerequisite for OAuth — every provider rejects `file://` redirect URIs.
 
 **How does account deletion work?**
 Soft delete with a grace period, like real SaaS products. Requesting deletion requires re-entering the password (a stolen token alone can't destroy an account) and stamps `delete_requested_at`. For 5 days the user can cancel; after that, a purge job — run at startup and opportunistically on logins, no cron needed at this scale — permanently removes the user, their activities and any OTPs, children before parent so foreign keys are never violated.
@@ -92,7 +92,7 @@ If you summed all duration and divided by total distance, a 55-minute gym sessio
 It's subjective by design, and that's the honest trade-off: the automated alternatives all need hardware. TRIMP and Strava's Relative Effort derive intensity from heart rate; TSS uses a power meter for cycling or threshold pace for running. Rather than fake a sensor, I did two things. First, the app estimates your threshold pace from your own history (fastest session of at least 20 minutes and 3 km) and uses the ratio of session pace to threshold pace — an intensity factor — to *suggest* an RPE you can accept or override. Second, I focused on automating the interpretation instead of the input, which is where `/analytics/load-metrics` comes in.
 
 **What does your CI actually test?**
-Five jobs. Ruff for lint; the pytest suite twice — once on SQLite for speed and once against PostgreSQL 16 in a service container, because SQLite alone would hide dialect-specific bugs; frontend checks that catch the mistakes static HTML tooling misses (an icon referenced but never defined, a duplicate element ID, an inline `onclick` pointing at a function that doesn't exist); and a Docker build that starts the container and polls `/health` until it answers, so a broken image can't merge. The tests run in-process with FastAPI's `TestClient` against a throwaway database, so there's no server to start and no fixture data left behind.
+Five jobs. Ruff for lint; the pytest suite twice — once on SQLite for speed and once against PostgreSQL 16 in a service container, because SQLite alone would hide dialect-specific bugs; the frontend's type check, lint, tests and build, where the tests drive the real screens against a fake server; and a Docker build that starts the container, polls `/health` until it answers and checks the page's script loads, so a broken image can't merge. The tests run in-process with FastAPI's `TestClient` against a throwaway database, so there's no server to start and no fixture data left behind.
 
 **Which test would you point at first?**
 `test_users_cannot_see_or_touch_each_others_activities`. It creates two accounts, has the second try to read, update and delete the first one's activity, and asserts all three return 404 — not 403, because confirming a record exists is itself a leak. Authorisation bugs are the ones that actually matter, and they're invisible in manual testing when you only ever log in as yourself.

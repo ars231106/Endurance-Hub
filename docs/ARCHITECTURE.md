@@ -305,11 +305,11 @@ ending it.
 | Container | Non-root user (uid 10001) |
 | Supply chain | `pip-audit` and `bandit` in CI |
 
-**Known weakness, stated rather than hidden.** The CSP includes
-`'unsafe-inline'` because the frontend is a single HTML file with inline
-scripts and styles. That materially weakens the XSS protection CSP exists
-to provide. The real fix is hashed or nonced scripts, which requires
-extracting the inline script — not yet done.
+**Nothing inline is allowed to run.** The CSP is `script-src 'self'` and
+`style-src 'self'`: every script and stylesheet is a file from this origin,
+so markup that slips past escaping still cannot execute. FastAPI's `/docs`
+page needs an inline script and a CDN, so it alone gets a looser policy, and
+only outside production, where it is the only place it exists.
 
 **Why ownership lives in the query:**
 
@@ -380,7 +380,7 @@ why they were worth getting right at this size.
 
 | Decision | Chosen | Rejected | Reason |
 |---|---|---|---|
-| Frontend | Vanilla JS | React | No build step, no bundler, one file. Costs component reuse — the wrong call at 10× the size |
+| Frontend | React + TypeScript, built by Vite | One vanilla-JS file | The file reached 168 KB with no types, modules or tests. Costs a build step and a larger download |
 | Monolith | Single container | Separate services | Same-origin removes CORS and makes password managers work |
 | Migrations at boot | Alembic on startup | Separate release step | No release phase on Render. Breaks down with many instances; Alembic's lock serialises them for now |
 | Purging | Opportunistic | Cron / scheduler | One fewer moving part. Nothing purges if nobody logs in |
@@ -404,7 +404,6 @@ Stated plainly, because knowing the gaps is the point of the document.
   service; there is nothing to correlate across services yet because there
   is only one.
 - **No load testing.** Capacity figures above are reasoned, not measured.
-- **CSP `unsafe-inline`.** See §7.
 - **Migrations run on every instance boot.** Correct today, wrong at scale.
 - **No audit log.** Security-relevant events are logged but not stored
   queryably.
@@ -422,7 +421,7 @@ Stated plainly, because knowing the gaps is the point of the document.
 | Database | PostgreSQL (Neon) | Fixed-shape relational data; Neon's free tier does not expire and wakes from idle |
 | Cache | Redis (Upstash) | Atomic counters and TTLs are exactly what rate limiting and denylists need |
 | Migrations | Alembic | Rename, drop, backfill and roll back — none of which `create_all` can do |
-| Frontend | Vanilla JS + Chart.js | No build step; see §9 |
+| Frontend | React + TypeScript + Chart.js | Types and tests on the client; see §9 |
 | Container | Docker | One artefact, identical locally and in production |
 | CI/CD | GitHub Actions → Render | Tests gate deployment |
 
