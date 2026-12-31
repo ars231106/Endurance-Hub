@@ -3,6 +3,7 @@ import { cancelDeletion, createActivity, type DashboardData, getActivities, getD
 import type { Activity, User } from "../api/types";
 import { Footer, Logo, ThemeSwitch } from "../components/chrome";
 import { Icon } from "../components/Icon";
+import { SectionHead } from "../components/InView";
 import { localDate } from "../lib/dates";
 import { initialOf } from "../lib/format";
 import { type Goals, loadGoals, saveGoals } from "../lib/goals";
@@ -181,10 +182,7 @@ export function Dashboard({ me, onMeChange, onLogout }: Props) {
 
       <main className="wrap">
         <section className="sec">
-          <div className="sec-head">
-            <h2>This week</h2>
-            <span className="sub">Monday to Sunday</span>
-          </div>
+          <SectionHead title="This week">Monday to Sunday</SectionHead>
           <div className="grid-3">
             <GoalsCard goals={goals} activities={activities} loaded={data !== null} onEdit={openGoals} />
             <TotalsCard weekly={weekly} />
@@ -206,10 +204,7 @@ export function Dashboard({ me, onMeChange, onLogout }: Props) {
           onEdit={openLog} onDelete={(activity) => setModal({ name: "delete-session", activity })} onMenu={openSheet} />
 
         <section className="sec" id="insights-top">
-          <div className="sec-head">
-            <h2>Records &amp; consistency</h2>
-            <span className="sub">Worked out from your history</span>
-          </div>
+          <SectionHead title="Records & consistency">Worked out from your history</SectionHead>
           <div className="grid-3">
             <RecordsCard records={data?.records} races={data?.races} />
             <CalendarCard activities={activities} />

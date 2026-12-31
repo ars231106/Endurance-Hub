@@ -4,6 +4,7 @@ import {
 } from "chart.js";
 import { useEffect, useRef } from "react";
 import type { Week } from "../api/types";
+import { useInView, wantsCalm } from "../lib/motion";
 import { cssVar, useIsDark } from "../lib/theme";
 
 Chart.register(BarController, BarElement, CategoryScale, Legend, LinearScale, LineController,
@@ -13,8 +14,9 @@ Chart.register(BarController, BarElement, CategoryScale, Legend, LinearScale, Li
 export function VolumeChart({ weekly }: { weekly: Week[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const isDark = useIsDark();
+  const [box, seen] = useInView();
   useEffect(() => {
-    if (!canvas.current || !weekly.length) return;
+    if (!canvas.current || !weekly.length || !seen) return;
     const muted = cssVar("--muted"), grid = cssVar("--border");
     const ink = cssVar("--text"), red = cssVar("--accent");
     const font = { family: "Barlow, Arial, sans-serif", size: 14 };
@@ -29,7 +31,7 @@ export function VolumeChart({ weekly }: { weekly: Week[] }) {
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        animation: false,
+        animation: wantsCalm() ? false : { duration: 900, easing: "easeOutQuart" },
         plugins: { legend: { labels: { color: muted, boxWidth: 14, font } } },
         scales: {
           x: { ticks, grid: { display: false } },
@@ -40,6 +42,6 @@ export function VolumeChart({ weekly }: { weekly: Week[] }) {
     });
     return () => chart.destroy();
     // isDark is a dependency because Chart.js bakes colours in when it draws.
-  }, [weekly, isDark]);
-  return <div className="chart-box"><canvas ref={canvas} /></div>;
+  }, [weekly, isDark, seen]);
+  return <div className="chart-box" ref={box}><canvas ref={canvas} /></div>;
 }

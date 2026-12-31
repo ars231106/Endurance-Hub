@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import type { AcwrStatus, Activity, LoadMetrics, RacePrediction, RecordEntry, Records, Streak, Summary, User, Week } from "../api/types";
 import { Bib } from "../components/Bib";
+import { CountUp } from "../components/CountUp";
 import { Icon } from "../components/Icon";
+import { InView } from "../components/InView";
 import { amountOf, mostRecent, sessionTitle, thisWeekBySport, trainingCalendar } from "../lib/activities";
 import { relativeDate } from "../lib/dates";
 import { formatPace, formatTime } from "../lib/format";
@@ -13,11 +15,11 @@ const when = (iso: string) => relativeDate(iso).replace(/^(Today|Yesterday)$/, (
 
 function Card({ title, note, children }: { title: string; note: string; children: ReactNode }) {
   return (
-    <div className="card">
+    <InView className="card">
       <h3>{title}</h3>
       <p className="card-note">{note}</p>
       <div className="card-body">{children}</div>
-    </div>
+    </InView>
   );
 }
 
@@ -39,11 +41,11 @@ export function ProfileHero({ me, summary, streak, status, activities }: Profile
   const latest = mostRecent(activities, 1)[0];
   const days = streak?.current_streak ?? 0;
   const stats = [
-    ["Sessions", (summary?.total_activities ?? 0).toLocaleString()],
-    ["Kilometres", Math.round(summary?.total_distance_km ?? 0).toLocaleString()],
-    ["Hours", Math.round((summary?.total_duration_min ?? 0) / 60).toLocaleString()],
-    ["Day streak", String(days)],
-  ];
+    ["Sessions", summary?.total_activities ?? 0],
+    ["Kilometres", Math.round(summary?.total_distance_km ?? 0)],
+    ["Hours", Math.round((summary?.total_duration_min ?? 0) / 60)],
+    ["Day streak", days],
+  ] as const;
   return (
     <section className="band me" id="overview-top">
       <div className="wrap me-inner">
@@ -51,14 +53,14 @@ export function ProfileHero({ me, summary, streak, status, activities }: Profile
           <h1>{me.name}</h1>
           <p className="me-latest">Latest: {latest ? `${sessionTitle(latest)}, ${when(latest.date)}` : "nothing logged yet"}</p>
           <div className="me-stats">
-            {stats.map(([label, value]) => <div key={label}><div className="n">{value}</div><div>{label}</div></div>)}
+            {stats.map(([label, value]) => <div key={label}><div className="n"><CountUp value={value} /></div><div>{label}</div></div>)}
           </div>
           <p className="me-note">
             {days === 0 ? "Log a session today to start your streak."
               : `${days} consecutive day${days > 1 ? "s" : ""} of training. Your best is ${streak?.longest_streak}.`}
           </p>
         </div>
-        <Bib value={status?.acwr?.toFixed(2) ?? "–"} left={status ? ACWR[status.acwr_status].short : "Loading"} right="Ease off above 1.5" />
+        <Bib value={status?.acwr ?? null} left={status ? ACWR[status.acwr_status].short : "Loading"} right="Ease off above 1.5" />
       </div>
     </section>
   );
@@ -71,7 +73,7 @@ export function GoalsCard({ goals, activities, loaded, onEdit }: { goals: Goals;
       {loaded && !rows.length && <p>No targets set yet. Add one per sport to track your week.</p>}
       {loaded && rows.length > 0 && (
         <div className="goal-top">
-          <div className="big">{Math.round(overall * 100)}%</div>
+          <div className="big"><CountUp value={Math.round(overall * 100)} />%</div>
           <div><b>{met}/{rows.length}</b> goals met<br /><span className="muted">{met === rows.length ? "Perfect week" : "Monday to Sunday"}</span></div>
         </div>
       )}
@@ -112,7 +114,7 @@ export function TotalsCard({ weekly }: { weekly: Week[] }) {
   const max = Math.max(...weekly.map((w) => w.training_load), 1);
   return (
     <Card title="Load" note="Minutes times how hard it felt.">
-      <div className="big">{load.toLocaleString()}</div>
+      <div className="big"><CountUp value={load} /></div>
       <p>{loadCopy(load, average)}</p>
       <div className="mini-bars">
         {weekly.map((w) => (
@@ -209,8 +211,9 @@ export function CalendarCard({ activities }: { activities: Activity[] }) {
   return (
     <Card title="Training calendar" note="Every day of the last 13 weeks. Darker red is a harder day.">
       <div className="cal-grid">
-        {trainingCalendar(activities).map(({ date, load, level }) => (
-          <i key={date} className={level ? `lv${level}` : ""} title={load ? `${date}, load ${Math.round(load)}` : date} />
+        {trainingCalendar(activities).map(({ date, load, level }, i) => (
+          // A wave across the grid: later weeks a little after earlier ones.
+          <i key={date} className={level ? `lv${level}` : ""} style={{ animationDelay: `${(i % 13 + Math.floor(i / 13)) * 30}ms` }} title={load ? `${date}, load ${Math.round(load)}` : date} />
         ))}
       </div>
       <div className="ends"><span>13 weeks ago</span><span>Today</span></div>

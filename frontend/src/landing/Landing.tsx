@@ -1,18 +1,24 @@
 import { Bib } from "../components/Bib";
 import { Footer, Logo, ThemeSwitch } from "../components/chrome";
+import { CountUp } from "../components/CountUp";
 import { Icon } from "../components/Icon";
+import { InView, SectionHead } from "../components/InView";
+import { useInView } from "../lib/motion";
 import { DAYS, FAQS, MEASURES, QUESTIONS, STEPS, WEEKS } from "./content";
 
+// One word per stride.
+const HEADLINE = ["Know", "when", "to", "back", "off."];
 const thisWeek = WEEKS.at(-1)!;
 const heaviest = Math.max(...WEEKS.map((w) => w.load));
 
 function SampleWeek() {
+  const [ref, seen] = useInView();
   return (
     <section className="wrap section" id="week">
-      <div className="sec-head"><h2>This week</h2><span className="sub">Your dashboard, with a sample week</span></div>
-      <div className="week">
+      <SectionHead title="This week">Your dashboard, with a sample week</SectionHead>
+      <div className={`week view${seen ? " in" : ""}`} ref={ref}>
         <div className="week-total">
-          <div className="huge">{thisWeek.load.toLocaleString("en")}</div>
+          <div className="huge"><CountUp value={thisWeek.load} run={seen} /></div>
           <b>load points</b>
           <span className="muted">5 sessions, 5 h 12 min, 63.4 km</span>
           <div className="week-bars">
@@ -57,44 +63,44 @@ export function Landing({ hidden, onOpenAuth }: Props) {
         <section className="band hero">
           <div className="wrap hero-inner">
             <div className="hero-copy">
-              <h1>Know when to back off.</h1>
+              <h1>{HEADLINE.map((word, i) => <span key={word} style={{ animationDelay: `${i * 90}ms` }}>{word} </span>)}</h1>
               <p>Log your sessions. EnduranceHub compares this week with your last four and tells you if you are building fitness or heading for an injury.</p>
               <button className="btn" onClick={register}>Create your account</button>
             </div>
-            <Bib value="1.18" left="Building safely" right="Ease off above 1.5" />
+            <Bib value={1.18} left="Building safely" right="Ease off above 1.5" />
           </div>
         </section>
 
         <SampleWeek />
 
         <section className="wrap section" id="questions">
-          <div className="sec-head"><h2>Three questions it answers</h2></div>
+          <SectionHead title="Three questions it answers" />
           {QUESTIONS.map(([question, answer, detail]) => (
-            <div className="qa" key={question}><h3>{question}</h3><div><p>{answer}</p><p>{detail}</p></div></div>
+            <InView className="qa" key={question}><h3>{question}</h3><div><p>{answer}</p><p>{detail}</p></div></InView>
           ))}
         </section>
 
         <section className="wrap section" id="measures">
-          <div className="sec-head"><h2>What it measures</h2></div>
-          <div className="measures">
+          <SectionHead title="What it measures" />
+          <InView className="measures">
             {MEASURES.map(({ label, items }) => (
               <div key={label}>
                 <h3>{label}</h3>
                 <dl>{items.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
               </div>
             ))}
-          </div>
+          </InView>
         </section>
 
         <section className="wrap section" id="how">
-          <div className="sec-head"><h2>How it works</h2></div>
-          <ol className="steps">
+          <SectionHead title="How it works" />
+          <InView><ol className="steps">
             {STEPS.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}
-          </ol>
+          </ol></InView>
         </section>
 
         <section className="wrap section" id="faq">
-          <div className="sec-head"><h2>FAQ</h2></div>
+          <SectionHead title="FAQ" />
           <div className="faq">
             {FAQS.map(([question, answer]) => (
               <details key={question}><summary>{question}<Icon name="plus" /></summary><p>{answer}</p></details>
@@ -102,6 +108,7 @@ export function Landing({ hidden, onOpenAuth }: Props) {
           </div>
         </section>
 
+        <InView className="finish-line">{null}</InView>
         <section className="band finish">
           <div className="wrap">
             <div><h2>Pin your number on.</h2><p>Free, private, and yours to delete whenever you want.</p></div>

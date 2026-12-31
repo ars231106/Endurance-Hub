@@ -2,6 +2,7 @@ import { type MouseEvent, useState } from "react";
 import type { Activity } from "../api/types";
 import type { IconName } from "../components/glyphs";
 import { Icon } from "../components/Icon";
+import { InView, SectionHead } from "../components/InView";
 import { type Filter, loadOf, type Scope, sessionTitle, type Sort, visibleActivities } from "../lib/activities";
 import { longDate } from "../lib/dates";
 import { formatPace, formatTime } from "../lib/format";
@@ -70,10 +71,9 @@ export function Feed({ activities, total, loaded, onLoadOlder, ...actions }: Fee
   const shown = visibleActivities(activities, filter, scope, sort);
   return (
     <section className="sec" id="feed-top">
-      <div className="sec-head">
-        <h2>Activity feed</h2>
-        <span className="sub">{activities.length > 0 && `Showing ${shown.length} of ${Math.max(total, activities.length)} sessions`}</span>
-      </div>
+      <SectionHead title="Activity feed">
+        {activities.length > 0 && `Showing ${shown.length} of ${Math.max(total, activities.length)} sessions`}
+      </SectionHead>
 
       <div className="filter-bar">
         <div className="icon-tabs">
@@ -99,7 +99,8 @@ export function Feed({ activities, total, loaded, onLoadOlder, ...actions }: Fee
         </div>
       </div>
 
-      <div className="feed">
+      {/* A new key per view posts the results again when it changes. */}
+      <InView className="feed" key={`${filter} ${scope} ${sort}`}>
         {shown.map((a) => <ActivityRow key={a.id} activity={a} {...actions} />)}
         {loaded && !shown.length && (
           <div className="empty">
@@ -107,7 +108,7 @@ export function Feed({ activities, total, loaded, onLoadOlder, ...actions }: Fee
               : <>Nothing logged yet. Choose <b>Log activity</b>, or press N, to add your first session.</>}
           </div>
         )}
-      </div>
+      </InView>
       {total > activities.length && (
         <div className="more-row">
           <button className="btn-ghost" disabled={loadingOlder}
