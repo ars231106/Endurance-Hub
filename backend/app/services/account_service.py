@@ -10,6 +10,7 @@ from app.domain.account import (
     state_of,
 )
 from app.models.activity import Activity
+from app.models.import_job import ImportJob
 from app.models.otp import EmailOTP
 from app.models.password_reset import PasswordReset
 from app.models.user import User
@@ -55,6 +56,7 @@ def purge_expired_accounts(db: Session) -> int:
         # Children first, so foreign-key constraints are never violated.
         # Codes and reset links are tied to the address, not the row.
         db.query(Activity).filter(Activity.user_id == user.id).delete()
+        db.query(ImportJob).filter(ImportJob.user_id == user.id).delete()
         db.query(EmailOTP).filter(EmailOTP.email == user.email).delete()
         db.query(PasswordReset).filter(PasswordReset.email == user.email).delete()
         db.delete(user)

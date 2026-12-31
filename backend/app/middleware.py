@@ -96,7 +96,8 @@ class RequestSizeLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        limit = settings.max_request_bytes
+        is_import = scope["path"].removeprefix("/v1") == "/activities/import"
+        limit = settings.max_import_bytes if is_import else settings.max_request_bytes
         declared = Headers(scope=scope).get("content-length")
         if declared:
             refusal = None

@@ -27,17 +27,21 @@ def utc_in(**delta) -> datetime:
     return utcnow() + timedelta(**delta)
 
 
-def today_in(zone: Optional[str]) -> date:
-    """The current calendar date in an IANA zone, or in UTC if unusable.
+def date_in(moment: datetime, zone: Optional[str]) -> date:
+    """The calendar date of a moment in an IANA zone, or in UTC if unusable.
 
     The name is client input. A bad one falls back rather than failing: a
     date that is off for a few hours beats a dashboard that will not load.
     """
     try:
-        return utcnow().astimezone(ZoneInfo(zone or "UTC")).date()
+        return moment.astimezone(ZoneInfo(zone or "UTC")).date()
     except (KeyError, ValueError, OSError):
         # OSError: a zone name is a file path, so "America" is a directory.
-        return utcnow().date()
+        return moment.astimezone(timezone.utc).date()
+
+
+def today_in(zone: Optional[str]) -> date:
+    return date_in(utcnow(), zone)
 
 
 def as_aware(value: datetime) -> datetime:

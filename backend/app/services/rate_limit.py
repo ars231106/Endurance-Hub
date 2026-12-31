@@ -42,6 +42,7 @@ LIMITS = {
     "otp_resend": Limit(5, 3600),    # sending mail costs money
     "password_reset": Limit(5, 3600),
     "write": Limit(120, 60),         # ordinary authenticated writes
+    "import": Limit(30, 300),        # up to 10 MB each, held in memory
 }
 
 

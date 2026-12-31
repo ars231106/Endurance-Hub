@@ -103,6 +103,8 @@ class Settings:
     # FastAPI serves the frontend, so no cross-origin request ever happens.
     cors_origins: List[str] = field(default_factory=lambda: _env_list("CORS_ORIGINS"))
     max_request_bytes: int = field(default_factory=lambda: _env_int("MAX_REQUEST_BYTES", 1_048_576))
+    # Workout files only. A long ride exported as GPX is several megabytes.
+    max_import_bytes: int = field(default_factory=lambda: _env_int("MAX_IMPORT_BYTES", 10_485_760))
 
     # --- observability ---------------------------------------------------
     sentry_dsn: Optional[str] = field(default_factory=lambda: _env("SENTRY_DSN") or None)

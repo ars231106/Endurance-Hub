@@ -222,7 +222,7 @@ export function Dashboard({ me, onMeChange, onLogout }: Props) {
             <span className="sub">Updated automatically from your history</span>
           </div>
           <div className="grid-3">
-            <RecordsCard records={data?.records} />
+            <RecordsCard records={data?.records} races={data?.races} />
             <CalendarCard activities={activities} />
             <RecentCard activities={activities} />
           </div>

@@ -1,6 +1,6 @@
 from datetime import date as date_type
 from datetime import timedelta
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
@@ -83,6 +83,14 @@ class RpeSuggestion(BaseModel):
     basis: dict
 
     model_config = {"from_attributes": True}
+
+
+class ImportJobOut(BaseModel):
+    id: int
+    status: Literal["pending", "done", "failed"]
+    error: Optional[str] = None
+    created: int
+    duplicates: int
 
 
 class ActivityOut(BaseModel):

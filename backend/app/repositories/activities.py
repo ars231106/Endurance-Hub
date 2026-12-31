@@ -10,6 +10,7 @@ from datetime import date
 from typing import Any, Dict, List, NamedTuple, Optional, Protocol, Tuple
 
 from sqlalchemy import and_, case, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domain.pacing import Effort
@@ -49,6 +50,9 @@ class GroupTotals(NamedTuple):
 
 class ActivityRepository(Protocol):
     def add(self, user_id: int, **fields: Any) -> Any: ...
+    def add_once(
+        self, user_id: int, source: str, external_id: str, **fields: Any
+    ) -> Optional[Any]: ...
     def get(self, user_id: int, activity_id: int, for_update: bool = False) -> Optional[Any]: ...
     def delete(self, activity: Any) -> None: ...
     def page(
@@ -80,6 +84,25 @@ class SqlActivityRepository:
         self._db.add(activity)
         self._db.flush()  # assigns the id
         return activity
+
+    def add_once(
+        self, user_id: int, source: str, external_id: str, **fields: Any
+    ) -> Optional[Activity]:
+        """None if this one was imported before."""
+        known = self._owned(user_id).filter(
+            Activity.source == source, Activity.external_id == external_id
+        )
+        if known.first():
+            return None
+        try:
+            # A savepoint, so losing a race to a second upload undoes this
+            # row only and not the rest of the file.
+            with self._db.begin_nested():
+                return self.add(user_id, source=source, external_id=external_id, **fields)
+        except IntegrityError:
+            if known.first():
+                return None
+            raise
 
     def get(self, user_id: int, activity_id: int, for_update: bool = False) -> Optional[Activity]:
         # Filtering by BOTH ids means users can never touch each other's

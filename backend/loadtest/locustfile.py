@@ -21,6 +21,7 @@ DASHBOARD = [
     "/activities?limit=200",
     "/analytics/load-metrics",
     "/analytics/thresholds",
+    "/analytics/race-predictions",
 ]
 
 

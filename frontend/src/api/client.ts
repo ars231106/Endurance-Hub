@@ -97,7 +97,9 @@ export async function request<T>(
   extraHeaders: Record<string, string> = {},
   retried = false,
 ): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json", ...extraHeaders };
+  // A Blob is a file, sent as it is.
+  const type = body instanceof Blob ? "application/octet-stream" : "application/json";
+  const headers: Record<string, string> = { "Content-Type": type, ...extraHeaders };
   const token = accessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   // The server runs in UTC and needs this to know which day "today" is.
@@ -105,7 +107,7 @@ export async function request<T>(
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (zone) headers["X-Timezone"] = zone;
 
-  const resp = await send(path, { method, headers, body: body && JSON.stringify(body) });
+  const resp = await send(path, { method, headers, body: body instanceof Blob ? body : body && JSON.stringify(body) });
 
   if (resp.status === 401 && !NO_REFRESH.includes(path)) {
     // One attempt only: if the refreshed token is also rejected, the session

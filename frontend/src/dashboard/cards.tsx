@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { AcwrStatus, Activity, LoadMetrics, RecordEntry, Records, Streak, Summary, User, Week } from "../api/types";
+import type { AcwrStatus, Activity, LoadMetrics, RacePrediction, RecordEntry, Records, Streak, Summary, User, Week } from "../api/types";
 import { CountUp } from "../components/CountUp";
 import type { IconName } from "../components/glyphs";
 import { Icon } from "../components/Icon";
@@ -218,7 +218,21 @@ function RecordRow({ label, entry, show }: { label: string; entry: RecordEntry |
   );
 }
 
-export function RecordsCard({ records }: { records?: Records }) {
+function RaceTimes({ races }: { races: RacePrediction[] }) {
+  if (!races.some((r) => r.predicted_min)) return null;
+  return (
+    <>
+      <div className="effort-head" style={{ marginTop: 20 }}>Race predictions{" "}
+        <Icon name="info" className="info-dot" title="Riegel's formula, from your best running in the last 90 days. Assumes you have trained for the distance." />
+      </div>
+      {races.map((r) => (
+        <Kv key={r.race} label={r.race}><b>{r.predicted_min ? formatTime(r.predicted_min) : "–"}</b></Kv>
+      ))}
+    </>
+  );
+}
+
+export function RecordsCard({ records, races = [] }: { records?: Records; races?: RacePrediction[] }) {
   return (
     <div className="card">
       <div className="card-pad">
@@ -229,6 +243,7 @@ export function RecordsCard({ records }: { records?: Records }) {
             <RecordRow label="Longest session" entry={records.longest_duration} show={(r) => formatTime(r.duration_min)} />
             <RecordRow label="Best pace" entry={records.best_pace} show={(r) => `${formatPace(r.pace_min_per_km ?? 0)} /km`} />
           </>}
+          <RaceTimes races={races} />
         </div>
       </div>
     </div>

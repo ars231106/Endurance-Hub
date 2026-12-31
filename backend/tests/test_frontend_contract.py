@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.domain.sports import DISTANCE_SPORTS, SPORTS
-from app.schemas.activity_schemas import ActivityCreate, ActivityOut, RpeQuery
+from app.schemas.activity_schemas import ActivityCreate, ActivityOut, ImportJobOut, RpeQuery
 from app.schemas.user_schemas import ProfileUpdate, Token, UserOut
 
 SRC = Path(__file__).resolve().parents[2] / "frontend" / "src"
@@ -36,6 +36,7 @@ def test_the_frontend_lists_the_same_sports():
 @pytest.mark.parametrize("name, schema", [
     ("User", UserOut), ("ProfileUpdate", ProfileUpdate), ("Token", Token),
     ("Activity", ActivityOut), ("ActivityInput", ActivityCreate), ("RpeQuery", RpeQuery),
+    ("ImportJob", ImportJobOut),
 ])
 def test_the_frontend_has_the_same_fields(name, schema):
     assert set(interface(name)) == set(schema.model_fields)
@@ -59,6 +60,9 @@ def test_the_analytics_answers_match_the_frontend(client, verified_user):
     records = call("GET", "/analytics/records")
     assert_matches("Records", records)
     assert_matches("RecordEntry", records["best_pace"])
+    race = call("GET", "/analytics/race-predictions")[0]
+    assert_matches("RacePrediction", race)
+    assert_matches("ThresholdBasis", race["based_on"])
     assert_matches("Streak", call("GET", "/analytics/streak"))
     assert_matches("LoadMetrics", call("GET", "/analytics/load-metrics"))
     thresholds = call("GET", "/analytics/thresholds")
