@@ -80,7 +80,7 @@ Configuration is via environment variables (sensible dev defaults are built in):
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string |
 | `SECRET_KEY` | JWT signing key — **always override in production** |
-| `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `SMTP_PORT` | Optional. Set all three (e.g. Gmail + app password) to send real OTP emails; unset = codes print to the server console |
+| `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `SMTP_PORT` | Optional. Set all three (e.g. Gmail + app password) to send real OTP emails; unset = codes print to the server console, except in production |
 
 The easiest way to set these: copy `backend/.env.example` to `backend/.env` and fill it in — it loads automatically at startup and is gitignored.
 
