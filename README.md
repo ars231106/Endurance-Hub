@@ -65,8 +65,8 @@ python -m venv venv
 venv\Scripts\activate        # Windows
 pip install -r requirements.txt
 
-# No manual migrations needed - the app applies additive schema changes
-# itself at startup (see app/databases/schema_sync.py). The individual
+# No manual migrations needed - the app applies pending Alembic
+# migrations itself at startup (see app/databases/migrations.py). The individual
 # migrate_*.py scripts remain for reference and one-off use.
 
 uvicorn app.main:app --reload

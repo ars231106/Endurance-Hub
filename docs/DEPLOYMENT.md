@@ -55,7 +55,7 @@ Render hosts the container; the database lives on Neon. Render's free Postgres e
 4. Set **`DATABASE_URL`** in the dashboard to the Neon string (it is marked `sync: false`, so it is never committed).
 5. Click **Apply**. First build takes a few minutes.
 
-On first boot the app runs `create_all()` then `sync_schema()`, so an empty Neon database builds its own tables — no migration step.
+On every boot the app applies any pending Alembic migrations, so an empty Neon database builds its own tables — no manual step.
 
 Every push to `main` redeploys automatically (`autoDeploy: true`), and Render waits for `/health` before switching traffic to the new version.
 
@@ -128,6 +128,5 @@ alembic revision --autogenerate -m "describe the change"
 The current setup is deliberately simple. For real users, tighten:
 
 - **CORS** — `allow_origins=["*"]` is fine while frontend and API share an origin, but should name the real domain if they ever separate.
-- **Migrations** — `schema_sync.py` handles additive changes only. Alembic is the right tool once columns need renaming or dropping.
 - **Rate limiting** — `/login` and `/resend-otp` have no throttle beyond the OTP cooldown.
 - **Token revocation** — JWTs stay valid until they expire; add refresh tokens or a denylist if sessions need to be killable.
